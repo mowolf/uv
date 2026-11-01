@@ -119,10 +119,39 @@ private struct Hero: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
                 .padding(.horizontal, 24)
+            if let threshold = thresholdText {
+                Label(threshold.text, systemImage: threshold.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.3)), in: .capsule)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension Hero {
+    /// Next crossing of UV 3 relative to now (today) or the day's range (other days).
+    var thresholdText: (text: String, icon: String)? {
+        let windows = forecast.protectionWindows
+        let t: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) }
+        guard let first = windows.first, let last = windows.last else {
+            return ("UV stays below 3 all day", "checkmark.circle")
+        }
+        guard let now = current?.date else {
+            return ("UV 3+ from \(t(first.start)) to \(t(last.end))", "umbrella.fill")
+        }
+        if let w = windows.first(where: { $0.contains(now) }) {
+            return w.end < forecast.dayEnd ? ("UV above 3 until \(t(w.end))", "arrow.down.right") : ("UV above 3", "umbrella.fill")
+        }
+        if let next = windows.first(where: { $0.start > now }) {
+            return ("UV reaches 3 at \(t(next.start))", "arrow.up.right")
+        }
+        return ("UV below 3 for the rest of the day", "checkmark.circle")
     }
 }
 

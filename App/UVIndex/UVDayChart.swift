@@ -17,6 +17,16 @@ struct UVDayChart: View {
         return forecast.samples.min { abs($0.date.timeIntervalSince(selection)) < abs($1.date.timeIntervalSince(selection)) }
     }
 
+    /// Times where the UV index rises above / falls below 3 (window edges that aren't midnight).
+    private var crossings: [Crossing] {
+        forecast.protectionWindows.flatMap { w -> [Crossing] in
+            var c: [Crossing] = []
+            if w.start > forecast.dayStart { c.append(Crossing(date: w.start, rising: true)) }
+            if w.end < forecast.dayEnd { c.append(Crossing(date: w.end, rising: false)) }
+            return c
+        }
+    }
+
     var body: some View {
         Chart {
             ForEach(forecast.protectionWindows, id: \.start) { w in
@@ -42,6 +52,24 @@ struct UVDayChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            // UV = 3 threshold and the moments the curve crosses it.
+            if forecast.peak.uvIndex >= 2.5 {
+                RuleMark(y: .value("Protection threshold", 3))
+                    .foregroundStyle(UVRisk.moderate.color.opacity(0.8))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            ForEach(crossings) { c in
+                RuleMark(x: .value("Crossing", c.date), yStart: .value("UV", 0), yEnd: .value("UV", 3))
+                    .foregroundStyle(UVRisk.moderate.color.opacity(0.8))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                PointMark(x: .value("Crossing", c.date), y: .value("UV", 3))
+                    .symbolSize(40)
+                    .foregroundStyle(UVRisk.moderate.color)
+                    .annotation(position: c.rising ? .topLeading : .topTrailing, spacing: 2) {
+                        if selection == nil { CrossingLabel(crossing: c) }
+                    }
             }
 
             if forecast.peak.uvIndex > 0.05 {
@@ -92,6 +120,29 @@ struct UVDayChart: View {
         .chartXSelection(value: $selection)
         .frame(height: 220)
         .accessibilityLabel("UV index over the day, peak \(forecast.peak.uvIndex.uvFormatted)")
+    }
+}
+
+struct Crossing: Identifiable {
+    let date: Date
+    let rising: Bool
+    var id: Date { date }
+}
+
+private struct CrossingLabel: View {
+    let crossing: Crossing
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: crossing.rising ? "arrow.up.right" : "arrow.down.right")
+            Text(crossing.date, format: .dateTime.hour().minute())
+        }
+        .font(.caption2.weight(.semibold))
+        .monospacedDigit()
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.35)), in: .capsule)
+        .accessibilityLabel("UV \(crossing.rising ? "rises above" : "falls below") 3 at \(crossing.date.formatted(date: .omitted, time: .shortened))")
     }
 }
 
