@@ -3,199 +3,291 @@ import UVCore
 
 struct ContentView: View {
     @Environment(ForecastStore.self) private var store
+    @State private var showConditions = false
 
     var body: some View {
         @Bindable var store = store
 
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if let forecast = store.forecast {
-                        DayHeader(day: $store.selectedDay)
-
-                        if let current = store.current {
-                            CurrentUVCard(estimate: current)
+            Group {
+                if let forecast = store.forecast {
+                    ScrollView {
+                        VStack(spacing: 20) {
+                            Hero(current: store.current, forecast: forecast)
+                            ChartCard(forecast: forecast, now: store.isToday ? store.now : nil)
+                            StatsGrid(forecast: forecast)
+                            Footer(provider: store.locationProvider, location: forecast.location)
                         }
-
-                        Card {
-                            UVDayChart(forecast: forecast, now: store.isToday ? store.now : nil)
-                        }
-
-                        Card { DayStats(forecast: forecast) }
-
-                        Card {
-                            WeatherControls(weather: $store.weather,
-                                            climatologicalOzone: store.climatologicalOzone)
-                        }
-
-                        LocationFooter(provider: store.locationProvider, location: forecast.location)
-                    } else {
-                        NoLocationView(provider: store.locationProvider)
+                        .padding(.horizontal)
+                        .padding(.bottom, 24)
                     }
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .safeAreaInset(edge: .bottom) {
+                        DayBar(day: $store.selectedDay)
+                    }
+                } else {
+                    NoLocationView(provider: store.locationProvider)
                 }
-                .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background { SkyBackground(risk: heroRisk) }
             .navigationTitle("UV Index")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button {
                         store.refreshLocation()
                     } label: {
                         if store.locationProvider.isLocating {
                             ProgressView()
                         } else {
-                            Image(systemName: "location")
+                            Image(systemName: "location.fill")
                         }
                     }
                     .accessibilityLabel("Update location")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showConditions = true
+                    } label: {
+                        Image(systemName: store.weather.isClearSky ? "sun.max.fill" : "cloud.sun.fill")
+                            .symbolRenderingMode(.multicolor)
+                    }
+                    .accessibilityLabel("Weather conditions")
+                }
+            }
+            .sheet(isPresented: $showConditions) {
+                ConditionsSheet()
+                    .presentationDetents([.medium, .large])
             }
         }
         .onAppear { store.refreshLocation() }
     }
-}
 
-// MARK: - Pieces
-
-private struct Card<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        content
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    private var heroRisk: UVRisk? {
+        store.current?.risk ?? store.forecast?.peak.risk
     }
 }
 
-private struct DayHeader: View {
-    @Binding var day: Date
+// MARK: - Background
+
+private struct SkyBackground: View {
+    let risk: UVRisk?
 
     var body: some View {
-        HStack {
-            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-            Spacer()
-            DatePicker("Day", selection: $day, displayedComponents: .date)
-                .labelsHidden()
-            if !Calendar.current.isDateInToday(day) {
-                Button("Today") { day = .now }.font(.subheadline)
-            }
-            Spacer()
-            Button { shift(1) } label: { Image(systemName: "chevron.right") }
-        }
-        .buttonStyle(.borderless)
-    }
-
-    private func shift(_ days: Int) {
-        day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-    }
-}
-
-private struct CurrentUVCard: View {
-    let estimate: UVEstimate
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            Text(estimate.uvIndex.uvFormatted)
-                .font(.system(size: 56, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Now · \(estimate.risk.title)")
-                    .font(.headline)
-                Text(estimate.risk.advice)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(estimate.risk.color.opacity(0.18))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(estimate.risk.color, lineWidth: 2))
+        let tint = risk?.color ?? .blue
+        LinearGradient(
+            stops: [
+                .init(color: tint.opacity(0.55), location: 0),
+                .init(color: tint.opacity(0.18), location: 0.45),
+                .init(color: Color(.systemBackground), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
         )
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.6), value: risk)
+    }
+}
+
+// MARK: - Hero
+
+private struct Hero: View {
+    let current: UVEstimate?
+    let forecast: DailyUVForecast
+
+    var body: some View {
+        let value = current?.uvIndex ?? forecast.peak.uvIndex
+        let risk = UVRisk(uvIndex: value)
+
+        VStack(spacing: 6) {
+            Text(current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(value.uvFormatted)
+                .font(.system(size: 104, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText(value: value))
+                .animation(.snappy, value: value)
+            Text(risk.title)
+                .font(.title3.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .glassEffect(.regular.tint(risk.color.opacity(0.5)), in: .capsule)
+            Text(risk.advice)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 6)
+                .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
         .accessibilityElement(children: .combine)
     }
 }
 
-private struct DayStats: View {
+// MARK: - Chart
+
+private struct ChartCard: View {
+    let forecast: DailyUVForecast
+    let now: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Daily UV").font(.headline)
+                Spacer()
+                if !forecast.weather.isClearSky {
+                    Label("clear sky", systemImage: "line.diagonal")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            UVDayChart(forecast: forecast, now: now)
+        }
+        .padding(20)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+    }
+}
+
+// MARK: - Stats
+
+private struct StatsGrid: View {
     let forecast: DailyUVForecast
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-            GridRow {
-                Stat(title: "Peak UV", value: "\(forecast.peak.uvIndex.uvFormatted) · \(forecast.peak.risk.title)",
-                     color: forecast.peak.risk.color)
-                Stat(title: "Solar noon", value: forecast.solarNoon.formatted(date: .omitted, time: .shortened))
-            }
-            GridRow {
-                Stat(title: "Protection (UV ≥ 3)", value: protectionText)
-                Stat(title: "Max sun angle", value: "\(Int(forecast.maxSolarElevation.rounded()))°")
-            }
-            GridRow {
-                Stat(title: "Sunrise", value: forecast.sunrise?.formatted(date: .omitted, time: .shortened) ?? polarText)
-                Stat(title: "Sunset", value: forecast.sunset?.formatted(date: .omitted, time: .shortened) ?? polarText)
-            }
-            GridRow {
-                Stat(title: "Daily dose", value: String(format: "%.0f SED", forecast.dailyDoseSED))
-                Stat(title: "Ozone", value: "\(Int(forecast.peak.ozone)) DU")
+        GlassEffectContainer(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                Tile(icon: "sun.max.fill", title: "Peak",
+                     value: forecast.peak.uvIndex.uvFormatted,
+                     detail: forecast.solarNoon.formatted(date: .omitted, time: .shortened))
+                Tile(icon: "umbrella.fill", title: "Protect",
+                     value: protectionValue, detail: protectionDetail)
+                Tile(icon: "sunrise.fill", title: "Sunrise",
+                     value: forecast.sunrise?.formatted(date: .omitted, time: .shortened) ?? "–",
+                     detail: forecast.sunrise == nil ? polarText : nil)
+                Tile(icon: "sunset.fill", title: "Sunset",
+                     value: forecast.sunset?.formatted(date: .omitted, time: .shortened) ?? "–",
+                     detail: forecast.sunset == nil ? polarText : nil)
+                Tile(icon: "angle", title: "Sun angle",
+                     value: "\(Int(forecast.maxSolarElevation.rounded()))°", detail: "at solar noon")
+                Tile(icon: "aqi.medium", title: "Daily dose",
+                     value: String(format: "%.0f SED", forecast.dailyDoseSED),
+                     detail: "\(Int(forecast.peak.ozone)) DU ozone")
             }
         }
     }
 
-    private var protectionText: String {
-        guard !forecast.protectionWindows.isEmpty else { return "Not needed" }
-        return forecast.protectionWindows.map { w in
-            "\(w.start.formatted(date: .omitted, time: .shortened))–\(w.end.formatted(date: .omitted, time: .shortened))"
-        }.joined(separator: ", ")
+    private var protectionValue: String {
+        guard let first = forecast.protectionWindows.first,
+              let last = forecast.protectionWindows.last else { return "None" }
+        return "\(first.start.formatted(.dateTime.hour().minute()))–\(last.end.formatted(.dateTime.hour().minute()))"
+    }
+
+    private var protectionDetail: String {
+        forecast.protectionWindows.isEmpty ? "UV stays below 3" : "UV 3 or higher"
     }
 
     private var polarText: String { forecast.maxSolarElevation > 0 ? "Polar day" : "Polar night" }
 }
 
-private struct Stat: View {
+private struct Tile: View {
+    let icon: String
     let title: String
     let value: String
-    var color: Color? = nil
+    var detail: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 6) {
-                if let color { Circle().fill(color).frame(width: 8, height: 8) }
-                Text(value).font(.subheadline.weight(.medium))
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(detail ?? " ")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct LocationFooter: View {
+// MARK: - Day navigation (floating glass bar)
+
+private struct DayBar: View {
+    @Binding var day: Date
+    @Namespace private var glass
+
+    var body: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                Button { shift(-1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("Previous day")
+
+                DatePicker("Day", selection: $day, displayedComponents: .date)
+                    .labelsHidden()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID("date", in: glass)
+
+                if !Calendar.current.isDateInToday(day) {
+                    Button("Today") { withAnimation(.snappy) { day = .now } }
+                        .buttonStyle(.glassProminent)
+                        .glassEffectID("today", in: glass)
+                }
+
+                Button { shift(1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("Next day")
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func shift(_ days: Int) {
+        withAnimation(.snappy) {
+            day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
+        }
+    }
+}
+
+// MARK: - Footer / empty state
+
+private struct Footer: View {
     let provider: LocationProvider
     let location: GeoLocation
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(String(format: "%.3f°, %.3f° · %.0f m", location.latitude, location.longitude, location.altitude))
+            Label(String(format: "%.3f°, %.3f° · %.0f m", location.latitude, location.longitude, location.altitude),
+                  systemImage: "location")
                 .monospacedDigit()
             if let fix = provider.lastFix {
                 Text("GPS fix \(fix.formatted(.relative(presentation: .named)))")
-            } else {
-                Text("Last known position")
             }
             if let error = provider.errorMessage {
                 Text(error).foregroundStyle(.red)
             }
-            Text("Calculated on-device. Estimates assume the conditions above; real UV can differ.")
-                .multilineTextAlignment(.center)
-                .padding(.top, 4)
+            Text("Calculated on-device. Real UV can differ from the estimate.")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .padding(.top, 4)
     }
 }
 
@@ -208,7 +300,7 @@ private struct NoLocationView: View {
         } description: {
             Text(provider.isDenied
                  ? "Allow location access in Settings so the sun's position can be calculated. GPS works offline."
-                 : "Waiting for a GPS fix… This works offline, it may take a moment outdoors.")
+                 : "Waiting for a GPS fix… This works offline and may take a moment outdoors.")
         } actions: {
             if provider.isDenied {
                 Button("Open Settings") {
@@ -216,10 +308,11 @@ private struct NoLocationView: View {
                         UIApplication.shared.open(url)
                     }
                 }
+                .buttonStyle(.glassProminent)
             } else {
                 Button("Retry") { provider.refresh() }
+                    .buttonStyle(.glass)
             }
         }
-        .padding(.top, 80)
     }
 }

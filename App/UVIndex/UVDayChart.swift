@@ -90,7 +90,7 @@ struct UVDayChart: View {
             }
         }
         .chartXSelection(value: $selection)
-        .frame(height: 240)
+        .frame(height: 220)
         .accessibilityLabel("UV index over the day, peak \(forecast.peak.uvIndex.uvFormatted)")
     }
 }
@@ -113,6 +113,6 @@ private struct SelectionLabel: View {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .glassEffect(.regular, in: .rect(cornerRadius: 12))
     }
 }

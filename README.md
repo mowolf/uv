@@ -4,7 +4,7 @@ Calculates the UV index on-device from **time/date + GPS position (lat, lon, alt
 
 ```
 Packages/UVCore/   Pure-Swift calculation library (Foundation only, unit-tested, runs on Linux too)
-App/               SwiftUI iOS 17 app (Swift Charts, CoreLocation), XcodeGen spec
+App/               SwiftUI iOS 26 app (Liquid Glass, Swift Charts, CoreLocation), XcodeGen spec
 ```
 
 ## Build
@@ -14,10 +14,17 @@ App/               SwiftUI iOS 17 app (Swift Charts, CoreLocation), XcodeGen spe
 cd Packages/UVCore && swift test
 swift run uvdemo 48.14 11.58 520 2025-06-21        # prints a day's curve in the terminal
 
-# iOS app
+# iOS app (Xcode 26+, iOS 26 deployment target)
 brew install xcodegen
 cd App && xcodegen && open UVIndex.xcodeproj
 ```
+
+## App design
+- Sky-gradient background tinted by the current UV risk colour, large rounded UV number as hero.
+- Liquid Glass (`glassEffect`, `GlassEffectContainer`, `.glass` button styles) for the chart card,
+  stat tiles, risk badge and the floating day-navigation bar at the bottom.
+- Weather inputs (V2) live in a sheet with medium/large detents; the peak UV updates live while
+  dragging the sliders.
 
 ## How the UV index is calculated
 
