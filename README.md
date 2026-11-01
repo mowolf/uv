@@ -25,8 +25,9 @@ cd App && xcodegen && open UVIndex.xcodeproj
 - Liquid Glass (`glassEffect`, `GlassEffectContainer`, `.glass` button styles) for the chart card,
   stat tiles, risk badge and the floating day-navigation bar at the bottom.
 - Widgets (home screen small/medium, lock screen circular/rectangular/inline): current UV, daily max
-  and the UV ≥ 3 time range. Computed offline in the widget from the app's last GPS fix (shared via
-  App Group `group.com.moritzwolf.uvindex`), 15-min timeline; after sunset it shows tomorrow.
+  and the UV ≥ 3 time range. The widget takes a coarse location fix itself (`NSWidgetWantsLocation`,
+  falls back to the last known position) and computes everything offline; 15-min timeline; after
+  sunset it shows tomorrow.
 - Weather inputs (V2) live in a sheet with medium/large detents; the peak UV updates live while
   dragging the sliders.
 

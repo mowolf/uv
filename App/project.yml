@@ -24,10 +24,6 @@ targets:
       - target: UVWidget
         embed: true
     scheme: {}
-    entitlements:
-      path: UVIndex/UVIndex.entitlements
-      properties:
-        com.apple.security.application-groups: [group.com.moritzwolf.uvindex]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.uvindex
@@ -47,16 +43,13 @@ targets:
       - package: UVCore
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
-    entitlements:
-      path: UVWidget/UVWidget.entitlements
-      properties:
-        com.apple.security.application-groups: [group.com.moritzwolf.uvindex]
     info:
       path: UVWidget/Info.plist
       properties:
         CFBundleDisplayName: UV Index
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSWidgetWantsLocation: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

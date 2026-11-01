@@ -1,18 +1,15 @@
 import Foundation
 import UVCore
 
-/// Last known position, shared between the app and the widget extension through an App Group.
-/// The widget never asks for location itself: it reuses the app's last GPS fix and calculates
-/// the UV index offline from it.
+/// Last known position, cached per process (the app and the widget extension each keep their own,
+/// no App Group needed). The widget fetches its own location via CoreLocation and falls back to this.
 enum SharedLocation {
-    static let appGroup = "group.com.moritzwolf.uvindex"
     private static let key = "lastLocation"
 
-    private static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
+    private static var defaults: UserDefaults { .standard }
 
     static func load() -> GeoLocation? {
-        let data = defaults.data(forKey: key) ?? UserDefaults.standard.data(forKey: key) // pre-widget versions
-        return data.flatMap { try? JSONDecoder().decode(GeoLocation.self, from: $0) }
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(GeoLocation.self, from: $0) }
     }
 
     static func save(_ location: GeoLocation) {

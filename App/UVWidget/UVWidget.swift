@@ -1,4 +1,5 @@
 import Charts
+import CoreLocation
 import SwiftUI
 import UVCore
 import WidgetKit
@@ -14,6 +15,7 @@ struct UVEntry: TimelineEntry {
 struct UVProvider: TimelineProvider {
     /// Fallback for previews / gallery: Sydney.
     private static let sample = GeoLocation(latitude: -33.87, longitude: 151.21, altitude: 20)
+    private let locator = WidgetLocator()
 
     func placeholder(in context: Context) -> UVEntry {
         UVEntry(date: .now, snapshot: UVSnapshot(date: .now, location: Self.sample))
@@ -27,9 +29,15 @@ struct UVProvider: TimelineProvider {
     /// Everything is calculated on-device, so the whole day can be pre-computed:
     /// one entry every 15 minutes for the next 12 hours, then WidgetKit asks again.
     func getTimeline(in context: Context, completion: @escaping (Timeline<UVEntry>) -> Void) {
-        guard let location = SharedLocation.load() else {
-            completion(Timeline(entries: [UVEntry(date: .now, snapshot: nil)], policy: .never))
-            return
+        locator.currentLocation { location in
+            completion(Self.timeline(for: location))
+        }
+    }
+
+    private static func timeline(for location: GeoLocation?) -> Timeline<UVEntry> {
+        guard let location else {
+            // Retry in 30 min (location permission may be granted in the meantime).
+            return Timeline(entries: [UVEntry(date: .now, snapshot: nil)], policy: .after(.now.addingTimeInterval(1800)))
         }
         let interval: TimeInterval = 15 * 60
         let start = Date(timeIntervalSinceReferenceDate:
@@ -38,7 +46,57 @@ struct UVProvider: TimelineProvider {
             let date = start.addingTimeInterval(Double(i) * interval)
             return UVEntry(date: date, snapshot: UVSnapshot(date: date, location: location))
         }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+}
+
+/// One-shot location for the widget. Uses a fresh (coarse) fix when the user allowed location for
+/// widgets, otherwise the system's last known location, otherwise the widget's cached position.
+/// No network needed – UV is computed on-device from the coordinates.
+final class WidgetLocator: NSObject, CLLocationManagerDelegate {
+    private var manager: CLLocationManager?
+    private var pending: [(GeoLocation?) -> Void] = []
+
+    func currentLocation(_ completion: @escaping (GeoLocation?) -> Void) {
+        DispatchQueue.main.async { [self] in
+            pending.append(completion)
+            guard pending.count == 1 else { return } // request already running
+            let m = CLLocationManager()
+            manager = m
+            m.delegate = self
+            m.desiredAccuracy = kCLLocationAccuracyKilometer
+            if m.isAuthorizedForWidgetUpdates {
+                m.requestLocation()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.finish(nil) }
+            } else {
+                finish(m.location)
+            }
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        finish(locations.last)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        finish(nil)
+    }
+
+    private func finish(_ fix: CLLocation?) {
+        guard !pending.isEmpty else { return }
+        var geo: GeoLocation?
+        if let fix = fix ?? manager?.location {
+            let cached = SharedLocation.load()
+            geo = GeoLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
+                              altitude: fix.verticalAccuracy >= 0 ? fix.altitude : (cached?.altitude ?? 0))
+            SharedLocation.save(geo!)
+        } else {
+            geo = SharedLocation.load()
+        }
+        let callbacks = pending
+        pending = []
+        manager = nil
+        callbacks.forEach { $0(geo) }
     }
 }
 
@@ -253,7 +311,7 @@ private struct NoLocationView: View {
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "location.slash").font(.title2)
-                Text("Open UV Index once to set your location.")
+                Text("Allow location for widgets in Settings › UV Index › Location.")
                     .font(.caption)
                     .multilineTextAlignment(.center)
             }
