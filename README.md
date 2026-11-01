@@ -35,12 +35,14 @@ cd App && xcodegen && open UVIndex.xcodeproj
 
 1. **Sun position** – `SolarCalculator` (NOAA solar calculator / Meeus). Gives zenith angle,
    azimuth, declination, equation of time and Earth–sun distance. Accuracy ≪ 0.1°.
-2. **Ozone** – `OzoneClimatology`: built-in monthly zonal-mean total ozone table (20° bands,
-   incl. Antarctic ozone hole), interpolated in latitude and day of year. ±10–15 % vs. reality.
+2. **Ozone** – `OzoneClimatology`: embedded 2.5° × 2.5° monthly total-ozone grid (KNMI/TEMIS MSR-2,
+   2011–2025, 126 KB), bilinear in space and linear in time. Captures the Tibetan ozone low and the
+   Antarctic ozone hole.
 3. **Clear-sky UV (V1)** – Madronich (2007), calibrated against ground measurements:
-   `UVI = 10.55 · cos(SZA)^2.42 · (O₃/300 DU)^-1.23` (published constant 12.5 × 0.844)
+   `UVI = 12.5 · cos(SZA)^2.42 · (O₃/300 DU)^-1.23`
    × `(1 AU / r)²` (Earth–sun distance, ±3.4 %)
-   × `(1 + 0.07 · altitude_km)` (altitude effect).
+   × `(1 + 0.07 · altitude_km)` (thinner air column)
+   × `(1 − 0.187 · exp(−altitude / 2 km))` (background aerosol, fitted on ARPANSA; less of it at altitude).
 4. **Weather (V2)** – multiplicative factors from user input (`WeatherConditions`):
    | Input | Factor |
    |---|---|
@@ -53,7 +55,7 @@ cd App && xcodegen && open UVIndex.xcodeproj
    and the daily erythemal dose (SED).
 
 Validated on sunny days against 898 cloud-free days of ARPANSA ground measurements (RMSE 0.5 UVI,
-95 % within ±1) and CAMS for 500 cities worldwide (bias −0.8 %): see [Validation/RESULTS.md](Validation/RESULTS.md).
+94 % within ±1) and CAMS for 500 cities worldwide (bias +0.9 %, r 0.95): see [Validation/RESULTS.md](Validation/RESULTS.md).
 
 ## Limitations / next steps
 - Ozone is climatological; a later online mode could fetch daily satellite ozone/cloud forecasts.

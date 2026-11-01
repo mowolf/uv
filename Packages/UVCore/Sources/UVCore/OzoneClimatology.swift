@@ -1,51 +1,53 @@
 import Foundation
 
-/// Offline total-column-ozone climatology (Dobson Units), zonally averaged.
+/// Offline total-column-ozone climatology (Dobson Units) by latitude, longitude and month.
 ///
-/// Approximate monthly means per 20° latitude band, built from satellite climatologies
-/// (TOMS/OMI era). Typical error vs. the real daily value is ±10–15 %, which maps to roughly
-/// ±12–18 % in UV index. Users can override it (see `WeatherConditions.ozoneOverride`).
+/// 2.5° grid of KNMI/TEMIS MSR-2 monthly means (2011–2025), embedded in the binary (126 KB), so it
+/// captures regional features a zonal mean misses: the Tibetan/Himalayan ozone low, the Antarctic
+/// ozone hole, the northern spring maximum over Siberia/Canada. Bilinear in space, linear in time
+/// (month values are mid-month and wrap around the year). Typical day-to-day deviation from the
+/// real column is ±5–10 %. Users can override it (see `WeatherConditions.ozoneOverride`).
 public enum OzoneClimatology {
 
-    /// Latitude band centres (degrees, south → north).
-    static let latitudes: [Double] = [-80, -60, -40, -20, 0, 20, 40, 60, 80]
+    private static let grid: [UInt8] = {
+        guard let data = Data(base64Encoded: OzoneGrid.base64, options: .ignoreUnknownCharacters),
+              data.count == 12 * OzoneGrid.latCount * OzoneGrid.lonCount else {
+            assertionFailure("corrupt ozone grid")
+            return []
+        }
+        return Array(data)
+    }()
 
-    /// Monthly means (Jan…Dec) for each latitude band in `latitudes`.
-    static let table: [[Double]] = [
-        /* 80S */ [285, 275, 270, 265, 260, 255, 245, 230, 190, 180, 230, 275], // Antarctic ozone hole Sep–Nov
-        /* 60S */ [300, 290, 285, 285, 295, 305, 315, 320, 310, 305, 320, 310],
-        /* 40S */ [290, 285, 285, 290, 300, 315, 330, 340, 345, 335, 315, 300],
-        /* 20S */ [255, 255, 255, 255, 260, 265, 270, 275, 280, 275, 265, 260],
-        /*  0  */ [255, 255, 260, 265, 265, 265, 265, 265, 265, 260, 255, 255],
-        /* 20N */ [265, 275, 285, 290, 290, 285, 280, 275, 270, 265, 260, 260],
-        /* 40N */ [330, 355, 370, 370, 350, 330, 315, 305, 295, 290, 300, 315],
-        /* 60N */ [360, 390, 410, 410, 380, 350, 330, 315, 300, 295, 310, 335],
-        /* 80N */ [380, 420, 440, 430, 390, 350, 320, 300, 285, 285, 310, 350],
-    ]
-
-    /// Climatological total ozone (DU) for a latitude and date, bilinearly interpolated in
-    /// latitude and time of year (month values are treated as mid-month and wrap around).
-    public static func totalOzone(latitude: Double, date: Date, calendar: Calendar = .utc) -> Double {
+    /// Climatological total ozone (DU) for a position and date.
+    public static func totalOzone(latitude: Double, longitude: Double, date: Date, calendar: Calendar = .utc) -> Double {
+        guard !grid.isEmpty else { return 300 }
         let dayOfYear = Double(calendar.ordinality(of: .day, in: .year, for: date) ?? 1)
-        // Fractional month index where 0.0 == mid-January.
-        var monthPos = (dayOfYear - 15.5) / (365.25 / 12)
+        var monthPos = (dayOfYear - 15.5) / (365.25 / 12) // 0.0 == mid-January
         monthPos = monthPos.truncatingRemainder(dividingBy: 12)
         if monthPos < 0 { monthPos += 12 }
         let m0 = Int(monthPos) % 12
         let m1 = (m0 + 1) % 12
         let mt = monthPos - floor(monthPos)
 
-        let lat = min(max(latitude, latitudes.first!), latitudes.last!)
-        var i0 = latitudes.count - 2
-        for i in 0..<(latitudes.count - 1) where lat <= latitudes[i + 1] {
-            i0 = i
-            break
-        }
-        let i1 = i0 + 1
-        let lt = (lat - latitudes[i0]) / (latitudes[i1] - latitudes[i0])
+        let y = (min(max(latitude, -90), 90) + 90) / OzoneGrid.step
+        let j0 = min(Int(y), OzoneGrid.latCount - 2)
+        let ty = y - Double(j0)
+        var x = (longitude + 180) / OzoneGrid.step
+        x = x.truncatingRemainder(dividingBy: Double(OzoneGrid.lonCount))
+        if x < 0 { x += Double(OzoneGrid.lonCount) }
+        let k0 = Int(x) % OzoneGrid.lonCount
+        let k1 = (k0 + 1) % OzoneGrid.lonCount
+        let tx = x - floor(x)
 
-        func value(_ i: Int) -> Double { table[i][m0] * (1 - mt) + table[i][m1] * mt }
-        return value(i0) * (1 - lt) + value(i1) * lt
+        func value(_ m: Int, _ j: Int, _ k: Int) -> Double {
+            100 + 2 * Double(grid[(m * OzoneGrid.latCount + j) * OzoneGrid.lonCount + k])
+        }
+        func spatial(_ m: Int) -> Double {
+            let a = value(m, j0, k0) * (1 - tx) + value(m, j0, k1) * tx
+            let b = value(m, j0 + 1, k0) * (1 - tx) + value(m, j0 + 1, k1) * tx
+            return a * (1 - ty) + b * ty
+        }
+        return spatial(m0) * (1 - mt) + spatial(m1) * mt
     }
 }
 

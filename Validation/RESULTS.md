@@ -10,23 +10,31 @@ Two independent references were used:
 
 Reproduce with `./run.sh` (≈ 10 min). Raw per-day/per-city results are in `results/`.
 
-## Headline
+## Headline (current model)
 
 | | Days | Bias | MAE | RMSE | within ±1 UVI | same WHO category |
 |---|---:|---:|---:|---:|---:|---:|
-| A — ARPANSA measured, cloud-free days | 898 | −0.02 | 0.37 | **0.49** | **95 %** | 87 % |
-| A — same, leave-one-station-out calibration | 898 | −0.04 | 0.38 | 0.50 | 95 % | 87 % |
-| B — CAMS, sunny days (466 cities) | 13 578 | −0.06 | 0.67 | 0.92 | 79 % | 77 % |
-| B — CAMS clear-sky product, all days (500 cities) | 46 299 | +0.01 | 0.73 | 1.08 | 76 % | 78 % |
+| A — ARPANSA measured, cloud-free days | 898 | −0.03 | 0.40 | **0.52** | **94 %** | 87 % |
+| A — same, leave-one-station-out calibration | 898 | −0.04 | 0.41 | 0.55 | 94 % | 87 % |
+| B — CAMS, sunny days (466 cities) | 13 578 | +0.07 | 0.61 | **0.84** | **82 %** | 79 % |
+| B — CAMS clear-sky product, all days (500 cities) | 46 299 | +0.01 | 0.73 | 1.05 | 75 % | 78 % |
 
 Peak (noon) UV index compared. Bias = UVCore − reference.
+
+### Model history
+
+| Version | Change | ARPANSA RMSE | CAMS sunny RMSE / r | La Paz (3782 m) bias |
+|---|---|---:|---:|---:|
+| v0 | Madronich 2007 as published, zonal ozone table | 1.52 (+18 %) | 1.78 / 0.940 | — |
+| v1 | single scale factor ×0.844 | 0.49 | 0.92 / 0.940 | −2.55 |
+| **v2** | **2.5° lat×lon ozone grid (MSR-2) + altitude-dependent aerosol** | 0.52 | **0.84 / 0.952** | **+0.12** |
 
 ![ARPANSA](results/arpansa.png)
 ![CAMS](results/cams.png)
 
 ## The calibration finding
 
-The first run used the published Madronich (2007) formula unchanged (`12.5 · μ^2.42 · (Ω/300)^-1.23`).
+The first run (v0) used the published Madronich (2007) formula unchanged (`12.5 · μ^2.42 · (Ω/300)^-1.23`).
 It overestimated by **+18 %** — against ARPANSA measurements (+18.1 %) *and* against CAMS (+17.5 %),
 at every station and nearly independent of sun angle (+15 … +25 % across SZA 0–60°).
 The formula describes an idealised aerosol-free atmosphere; real air always holds some aerosol.
@@ -38,20 +46,35 @@ Fix: a single scale factor fitted on ARPANSA → `scale = 12.5 × 0.844 = 10.55`
   +17.5 % to **−0.8 %**.
 * No seasonal drift in the measurements: monthly bias stays within ±5 % (Jan–Dec).
 
+## v2: regional ozone + altitude-dependent aerosol
+
+Triggered by a check for Namche Bazaar (Nepal, 3440 m) on 1 Nov 2026: v1 predicted a peak of 7.1
+while every external forecast was higher — TEMIS 8.3, currentuvindex.com 9.8, WorldWeatherOnline 10–11,
+CAMS 12.0, MET Norway 12.1. Two causes:
+
+1. **Ozone.** The zonal table assumed 275 DU; satellites see ~245–255 DU over the Himalaya
+   (Tibetan ozone low). Replaced by a 2.5° × 2.5° × 12-month grid of KNMI/TEMIS MSR-2 monthly means
+   (2011–2025), 126 KB embedded in the app (`Validation/scripts/build_ozone_grid.py`).
+2. **Aerosol vs. altitude.** The ×0.844 calibration is background aerosol, which lives in the lowest
+   kilometres. Modelled now as `T(h) = 1 − a·exp(−h / 2 km)` with `a = 0.187` refitted on ARPANSA
+   (T = 0.81 at sea level, 0.97 at 3.5 km).
+
+Effect: Namche 7.1 → **8.9** (TEMIS 8.3, external median ≈ 10). High-altitude CAMS bias
+La Paz −2.6 → +0.1, Arequipa −2.4 → −0.4; global correlation 0.940 → 0.952; 20–40°S band −13 % → −7 %.
+ARPANSA ground truth stays within instrument uncertainty (RMSE 0.49 → 0.52; Canberra, 571 m, now +10 %).
+
 ## Where it is still off (CAMS map)
 
 Mean bias per city on sunny days is small in Europe, North America, East Asia and Australia
 (Berlin −0.2, London −0.2, New York −0.2, Cairo −0.4, Tokyo −0.7 UVI).
 Larger deviations are regional and physically explainable:
 
-* **Too high (red) — aerosol hotspots.** Sumatra/Malaysia (Malacca +4.2, Palembang +3.0, Singapore +2.8:
+* **Too high (red) — aerosol hotspots.** Sumatra/Malaysia (Malacca +3.6:
   Sep–Oct Indonesian fire-haze season), Central Africa (biomass burning), Sahel (dust), India
-  (Mumbai +2.0, Kolkata +1.6, Delhi +1.0), Riyadh (dust). The app's *Haze / smoke* slider is meant for this.
-* **Too low (blue) — high Andes and parts of the southern subtropics.** La Paz (3782 m) −2.6,
-  Arequipa −2.4: the 7 %/km altitude gain is probably too small at very high altitude, and tropical
-  ozone there is lower than the zonal climatology. Southern Africa / Brazil / Australia read 1–1.5 UVI
-  lower than CAMS — but for Australia the *ground measurements* (A) show no such bias, which suggests
-  CAMS itself reads high there.
+  (Mumbai +1.5), Riyadh (dust). The app's *Haze / smoke* slider is meant for this.
+* **Too low (blue) — parts of the southern subtropics.** Brazil / Australia read ~1 UVI lower than
+  CAMS (Sydney −1.1, Brasília −0.8) — but for Australia the *ground measurements* (A) show no such bias,
+  which suggests CAMS itself reads high there. (The v1 high-Andes deficit is fixed in v2.)
 * Tropics have the weakest day-to-day correlation (r ≈ 0.5–0.65): with the sun near zenith the clear-sky
   value barely changes, so CAMS's variability (aerosol, ozone, its own cloud-screening) dominates.
 
@@ -71,6 +94,6 @@ Larger deviations are regional and physically explainable:
 
 ## Possible next improvements
 
-1. Offline monthly **aerosol climatology** (e.g. 5° grid, MERRA-2/CAMS AOD) to fix the red regions.
-2. A latitude/longitude **ozone climatology** instead of zonal means (Andes, Tibet).
-3. Re-check the altitude gradient against high-altitude stations.
+1. Offline monthly **aerosol climatology** (e.g. 5° grid, MERRA-2/CAMS AOD) to fix the red regions
+   (Sumatra fire haze, India, Sahel).
+2. Validate the altitude model against high-altitude *ground* stations (none in the ARPANSA set).

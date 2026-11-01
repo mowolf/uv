@@ -12,31 +12,44 @@ import Foundation
 /// with μ₀ = cos(solar zenith angle) and Ω = total column ozone. The fit reproduces full
 /// radiative-transfer results to within a few percent for SZA < ~75°.
 ///
-/// Calibration: the original constant 12.5 describes an idealised aerosol-free atmosphere.
-/// Against 898 cloud-free days measured by ARPANSA (13 stations, 2025) it overestimated by 18 %
-/// at every station and sun angle, so the default scale is 12.5 × 0.844 = 10.55 (typical background
-/// aerosol & real-world atmosphere). Leave-one-station-out RMSE 0.5 UVI; confirmed independently
-/// against CAMS for 500 cities worldwide (see Validation/).
+/// Calibration: the constant 12.5 describes an idealised aerosol-free atmosphere. Against 898
+/// cloud-free days measured by ARPANSA (13 stations, 2025) it overestimated by ~18 % at every
+/// station and sun angle. That loss is background aerosol, which sits mostly in the lowest
+/// kilometres, so it is modelled as an altitude-dependent transmission
+///
+///     T_aer(h) = 1 − a · exp(−h / H),   H = 2 km (aerosol scale height)
+///
+/// with `a` fitted on the ARPANSA data. At sea level T ≈ 0.85; at 3.5 km (Himalaya, Andes) most
+/// aerosol is below and T ≈ 0.97. See Validation/RESULTS.md.
 ///
 /// Extra corrections applied on top:
 /// * Earth–sun distance (±3.4 % over the year): · (1 AU / r)²
-/// * Altitude: UV rises ~6–8 % per km under clear skies (less air & aerosol above).
+/// * Altitude: Rayleigh/air-column effect, ~7 % per km.
 public struct ClearSkyUVModel: Sendable, Equatable {
-    /// Calibrated scale (Madronich's 12.5 × 0.844, see Validation/RESULTS.md).
-    public var scale: Double = 10.55
+    /// Madronich (2007) constant for an aerosol-free atmosphere.
+    public var scale: Double = 12.5
     public var cosineExponent: Double = 2.42
     public var ozoneExponent: Double = 1.23
-    /// Fractional increase of UV per kilometre of altitude.
+    /// Fractional increase of UV per kilometre of altitude from the thinner air column.
     public var altitudeGainPerKm: Double = 0.07
+    /// Background aerosol attenuation at sea level (fitted on ARPANSA ground measurements).
+    public var aerosolAttenuationSeaLevel: Double = 0.187
+    /// Aerosol scale height in metres.
+    public var aerosolScaleHeight: Double = 2000
 
     public init() {}
+
+    /// Background aerosol transmission at `altitudeMeters`.
+    public func aerosolTransmission(altitudeMeters: Double) -> Double {
+        1 - aerosolAttenuationSeaLevel * exp(-max(0, altitudeMeters) / aerosolScaleHeight)
+    }
 
     public func uvIndex(cosZenith mu: Double, ozone: Double, altitudeMeters: Double, earthSunDistance: Double = 1) -> Double {
         guard mu > 0, ozone > 0 else { return 0 }
         let base = scale * pow(mu, cosineExponent) * pow(ozone / 300, -ozoneExponent)
         let distance = 1 / (earthSunDistance * earthSunDistance)
         let altitude = 1 + altitudeGainPerKm * max(0, altitudeMeters) / 1000
-        return base * distance * altitude
+        return base * distance * altitude * aerosolTransmission(altitudeMeters: altitudeMeters)
     }
 }
 
@@ -156,7 +169,7 @@ public struct UVCalculator: Sendable {
 
     public func estimate(at date: Date, location: GeoLocation) -> UVEstimate {
         let sun = SolarCalculator.position(at: date, location: location)
-        let ozone = weather.ozoneOverride ?? OzoneClimatology.totalOzone(latitude: location.latitude, date: date)
+        let ozone = weather.ozoneOverride ?? OzoneClimatology.totalOzone(latitude: location.latitude, longitude: location.longitude, date: date)
         let clear = model.uvIndex(cosZenith: sun.cosZenith,
                                   ozone: ozone,
                                   altitudeMeters: location.altitude,

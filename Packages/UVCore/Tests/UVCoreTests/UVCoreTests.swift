@@ -49,11 +49,12 @@ final class SolarPositionTests: XCTestCase {
 
 final class UVModelTests: XCTestCase {
     func testMadronichReferencePoint() {
-        // Sun overhead, 300 DU, sea level, 1 AU → exactly the scale factor.
+        // Sun overhead, 300 DU, sea level, 1 AU → scale × sea-level aerosol transmission.
         let model = ClearSkyUVModel()
-        XCTAssertEqual(model.uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0), model.scale, accuracy: 1e-9)
-        // Uncalibrated Madronich (2007) reference value.
-        var raw = ClearSkyUVModel(); raw.scale = 12.5
+        XCTAssertEqual(model.uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0),
+                       model.scale * (1 - model.aerosolAttenuationSeaLevel), accuracy: 1e-9)
+        // Aerosol-free: the original Madronich (2007) value.
+        var raw = ClearSkyUVModel(); raw.aerosolAttenuationSeaLevel = 0
         XCTAssertEqual(raw.uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0), 12.5, accuracy: 1e-9)
     }
 
@@ -64,7 +65,7 @@ final class UVModelTests: XCTestCase {
     func testEquatorEquinoxPeakIsExtreme() {
         let f = DailyUVForecast.compute(for: utc(2024, 3, 20, 12),
                                         location: GeoLocation(latitude: 0, longitude: 0), calendar: .utc)
-        XCTAssertEqual(f.peak.clearSkyUVIndex, 12.6, accuracy: 0.5) // calibrated; cf. Darwin cloud-free noon ≈ 12–14
+        XCTAssertEqual(f.peak.clearSkyUVIndex, 11.9, accuracy: 0.5) // calibrated; cf. Darwin cloud-free noon ≈ 12–14
         XCTAssertEqual(f.peak.risk, .extreme)
     }
 
@@ -84,7 +85,19 @@ final class UVModelTests: XCTestCase {
         let date = utc(2024, 7, 1, 11)
         let low = UVCalculator().estimate(at: date, location: GeoLocation(latitude: 46.5, longitude: 8, altitude: 0))
         let high = UVCalculator().estimate(at: date, location: GeoLocation(latitude: 46.5, longitude: 8, altitude: 3000))
-        XCTAssertEqual(high.uvIndex / low.uvIndex, 1.21, accuracy: 0.001)
+        // 7 %/km air column × less aerosol above 3 km.
+        let m = ClearSkyUVModel()
+        let expected = 1.21 * m.aerosolTransmission(altitudeMeters: 3000) / m.aerosolTransmission(altitudeMeters: 0)
+        XCTAssertEqual(high.uvIndex / low.uvIndex, expected, accuracy: 0.001)
+        XCTAssertEqual(expected, 1.43, accuracy: 0.02)
+    }
+
+    func testNamcheBazaarHighAltitude() {
+        // Namche (3440 m) on 1 Nov 2026: ensemble of forecasts 8.3 (TEMIS) … 12 (CAMS), median ≈ 10.
+        let namche = GeoLocation(latitude: 27.8069, longitude: 86.7140, altitude: 3440)
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Kathmandu")!
+        let f = DailyUVForecast.compute(for: utc(2026, 11, 1, 6), location: namche, calendar: cal)
+        XCTAssertEqual(f.peak.uvIndex, 8.9, accuracy: 0.4)
     }
 
     func testOzoneHoleRaisesUV() {
@@ -141,19 +154,31 @@ final class WeatherTests: XCTestCase {
 final class OzoneAndRiskTests: XCTestCase {
     func testOzoneClimatologyRanges() {
         for lat in stride(from: -90.0, through: 90.0, by: 5) {
-            for month in 1...12 {
-                let o = OzoneClimatology.totalOzone(latitude: lat, date: utc(2024, month, 15, 12))
-                XCTAssertTrue((170...450).contains(o), "lat \(lat) month \(month): \(o)")
+            for lon in stride(from: -180.0, through: 180.0, by: 15) {
+                for month in 1...12 {
+                    let o = OzoneClimatology.totalOzone(latitude: lat, longitude: lon, date: utc(2024, month, 15, 12))
+                    XCTAssertTrue((110...520).contains(o), "lat \(lat) lon \(lon) month \(month): \(o)")
+                }
             }
         }
         // Tropics low, northern spring high.
-        XCTAssertLessThan(OzoneClimatology.totalOzone(latitude: 0, date: utc(2024, 3, 15)), 270)
-        XCTAssertGreaterThan(OzoneClimatology.totalOzone(latitude: 60, date: utc(2024, 3, 15)), 390)
+        XCTAssertLessThan(OzoneClimatology.totalOzone(latitude: 0, longitude: 0, date: utc(2024, 3, 15)), 270)
+        XCTAssertGreaterThan(OzoneClimatology.totalOzone(latitude: 60, longitude: 100, date: utc(2024, 3, 15)), 390)
+        // Antarctic ozone hole in October.
+        XCTAssertLessThan(OzoneClimatology.totalOzone(latitude: -80, longitude: 0, date: utc(2024, 10, 15)), 200)
+    }
+
+    func testHimalayanOzoneLow() {
+        // Namche Bazaar (Nepal) in November: ~250 DU (satellite), well below the 28°N zonal mean (~275).
+        let namche = OzoneClimatology.totalOzone(latitude: 27.81, longitude: 86.71, date: utc(2024, 11, 1))
+        XCTAssertEqual(namche, 252, accuracy: 8)
+        let pacific = OzoneClimatology.totalOzone(latitude: 27.81, longitude: -160, date: utc(2024, 11, 1))
+        XCTAssertGreaterThan(pacific - namche, 8)
     }
 
     func testOzoneIsContinuousAcrossNewYear() {
-        let dec = OzoneClimatology.totalOzone(latitude: 50, date: utc(2024, 12, 31, 12))
-        let jan = OzoneClimatology.totalOzone(latitude: 50, date: utc(2025, 1, 1, 12))
+        let dec = OzoneClimatology.totalOzone(latitude: 50, longitude: 10, date: utc(2024, 12, 31, 12))
+        let jan = OzoneClimatology.totalOzone(latitude: 50, longitude: 10, date: utc(2025, 1, 1, 12))
         XCTAssertEqual(dec, jan, accuracy: 1.5)
     }
 

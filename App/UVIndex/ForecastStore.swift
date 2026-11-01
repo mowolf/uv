@@ -38,7 +38,7 @@ final class ForecastStore {
     /// Climatological ozone for the current location/day (shown next to the override slider).
     var climatologicalOzone: Double? {
         guard let location else { return nil }
-        return OzoneClimatology.totalOzone(latitude: location.latitude, date: selectedDay)
+        return OzoneClimatology.totalOzone(latitude: location.latitude, longitude: location.longitude, date: selectedDay)
     }
 
     func refreshLocation() {
