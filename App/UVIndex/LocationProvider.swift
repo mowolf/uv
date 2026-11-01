@@ -1,12 +1,12 @@
 import CoreLocation
 import UVCore
+import WidgetKit
 
 /// One-shot GPS fixes via CoreLocation. Works fully offline (GNSS needs no network);
 /// the last fix is cached so the app opens instantly with the previous position.
 @Observable
 final class LocationProvider: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private static let cacheKey = "lastLocation"
 
     private(set) var location: GeoLocation?
     private(set) var lastFix: Date?
@@ -20,10 +20,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         // Coarse is plenty: 1 km of latitude changes the UV index by far less than 1 %.
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        if let data = UserDefaults.standard.data(forKey: Self.cacheKey),
-           let cached = try? JSONDecoder().decode(GeoLocation.self, from: data) {
-            location = cached
-        }
+        location = SharedLocation.load()
     }
 
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
@@ -60,9 +57,8 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
                               altitude: altitude)
         location = geo
         lastFix = fix.timestamp
-        if let data = try? JSONEncoder().encode(geo) {
-            UserDefaults.standard.set(data, forKey: Self.cacheKey)
-        }
+        SharedLocation.save(geo)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

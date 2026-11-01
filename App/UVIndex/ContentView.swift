@@ -21,7 +21,7 @@ struct ContentView: View {
                         .padding(.horizontal)
                         .padding(.bottom, 24)
                     }
-                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
                     .safeAreaInset(edge: .bottom) {
                         DayBar(day: $store.selectedDay)
                     }
@@ -32,6 +32,7 @@ struct ContentView: View {
             .background { SkyBackground(risk: heroRisk) }
             .navigationTitle("UV Index")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title) // the hero shows the value; a title would overlap it when scrolling
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -143,6 +144,9 @@ private struct ChartCard: View {
                 }
             }
             UVDayChart(forecast: forecast, now: now)
+                // Switching days must not animate the marks: Swift Charts would slide the old
+                // day's curve along the time axis (ghost curve artefact).
+                .transaction { $0.animation = nil }
         }
         .padding(20)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))

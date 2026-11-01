@@ -6,27 +6,61 @@ options:
 packages:
   UVCore:
     path: ../Packages/UVCore
+settings:
+  base:
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
 targets:
   UVIndex:
     type: application
     platform: iOS
-    sources: [UVIndex]
+    sources: [UVIndex, Shared]
     dependencies:
       - package: UVCore
+      - target: UVWidget
+        embed: true
     scheme: {}
+    entitlements:
+      path: UVIndex/UVIndex.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.moritzwolf.uvindex]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.uvindex
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        SWIFT_VERSION: "5.0"
-        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
         GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_CFBundleDisplayName: UV Index
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position and altitude are used on-device to calculate the sun's angle and UV index. Nothing leaves your phone."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        TARGETED_DEVICE_FAMILY: "1"
+
+  UVWidget:
+    type: app-extension
+    platform: iOS
+    sources: [UVWidget, Shared]
+    dependencies:
+      - package: UVCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: UVWidget/UVWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.moritzwolf.uvindex]
+    info:
+      path: UVWidget/Info.plist
+      properties:
+        CFBundleDisplayName: UV Index
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.uvindex.widget
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        SKIP_INSTALL: YES
