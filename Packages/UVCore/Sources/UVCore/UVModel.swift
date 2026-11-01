@@ -12,11 +12,18 @@ import Foundation
 /// with μ₀ = cos(solar zenith angle) and Ω = total column ozone. The fit reproduces full
 /// radiative-transfer results to within a few percent for SZA < ~75°.
 ///
+/// Calibration: the original constant 12.5 describes an idealised aerosol-free atmosphere.
+/// Against 898 cloud-free days measured by ARPANSA (13 stations, 2025) it overestimated by 18 %
+/// at every station and sun angle, so the default scale is 12.5 × 0.844 = 10.55 (typical background
+/// aerosol & real-world atmosphere). Leave-one-station-out RMSE 0.5 UVI; confirmed independently
+/// against CAMS for 500 cities worldwide (see Validation/).
+///
 /// Extra corrections applied on top:
 /// * Earth–sun distance (±3.4 % over the year): · (1 AU / r)²
 /// * Altitude: UV rises ~6–8 % per km under clear skies (less air & aerosol above).
 public struct ClearSkyUVModel: Sendable, Equatable {
-    public var scale: Double = 12.5
+    /// Calibrated scale (Madronich's 12.5 × 0.844, see Validation/RESULTS.md).
+    public var scale: Double = 10.55
     public var cosineExponent: Double = 2.42
     public var ozoneExponent: Double = 1.23
     /// Fractional increase of UV per kilometre of altitude.

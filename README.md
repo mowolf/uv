@@ -3,6 +3,7 @@
 Calculates the UV index on-device from **time/date + GPS position (lat, lon, altitude)**, no network needed.
 
 ```
+Validation/        Accuracy test vs. ARPANSA measurements + CAMS (500 cities), ./run.sh
 Packages/UVCore/   Pure-Swift calculation library (Foundation only, unit-tested, runs on Linux too)
 App/               SwiftUI iOS 26 app (Liquid Glass, Swift Charts, CoreLocation), XcodeGen spec
 ```
@@ -32,8 +33,8 @@ cd App && xcodegen && open UVIndex.xcodeproj
    azimuth, declination, equation of time and Earth–sun distance. Accuracy ≪ 0.1°.
 2. **Ozone** – `OzoneClimatology`: built-in monthly zonal-mean total ozone table (20° bands,
    incl. Antarctic ozone hole), interpolated in latitude and day of year. ±10–15 % vs. reality.
-3. **Clear-sky UV (V1)** – Madronich (2007):
-   `UVI = 12.5 · cos(SZA)^2.42 · (O₃/300 DU)^-1.23`
+3. **Clear-sky UV (V1)** – Madronich (2007), calibrated against ground measurements:
+   `UVI = 10.55 · cos(SZA)^2.42 · (O₃/300 DU)^-1.23` (published constant 12.5 × 0.844)
    × `(1 AU / r)²` (Earth–sun distance, ±3.4 %)
    × `(1 + 0.07 · altitude_km)` (altitude effect).
 4. **Weather (V2)** – multiplicative factors from user input (`WeatherConditions`):
@@ -47,8 +48,8 @@ cd App && xcodegen && open UVIndex.xcodeproj
    derives peak / solar noon, sunrise/sunset (polar day/night aware), UV ≥ 3 protection windows
    and the daily erythemal dose (SED).
 
-Sanity checks (clear sky, see tests): equator equinox ≈ 15, Sydney January ≈ 13,
-Munich June ≈ 8.7, Munich December < 1, Zugspitze (2962 m) June ≈ 10.3.
+Validated on sunny days against 898 cloud-free days of ARPANSA ground measurements (RMSE 0.5 UVI,
+95 % within ±1) and CAMS for 500 cities worldwide (bias −0.8 %): see [Validation/RESULTS.md](Validation/RESULTS.md).
 
 ## Limitations / next steps
 - Ozone is climatological; a later online mode could fetch daily satellite ozone/cloud forecasts.

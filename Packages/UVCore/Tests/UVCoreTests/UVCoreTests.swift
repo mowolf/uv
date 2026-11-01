@@ -50,7 +50,11 @@ final class SolarPositionTests: XCTestCase {
 final class UVModelTests: XCTestCase {
     func testMadronichReferencePoint() {
         // Sun overhead, 300 DU, sea level, 1 AU → exactly the scale factor.
-        XCTAssertEqual(ClearSkyUVModel().uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0), 12.5, accuracy: 1e-9)
+        let model = ClearSkyUVModel()
+        XCTAssertEqual(model.uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0), model.scale, accuracy: 1e-9)
+        // Uncalibrated Madronich (2007) reference value.
+        var raw = ClearSkyUVModel(); raw.scale = 12.5
+        XCTAssertEqual(raw.uvIndex(cosZenith: 1, ozone: 300, altitudeMeters: 0), 12.5, accuracy: 1e-9)
     }
 
     func testSunBelowHorizonGivesZero() {
@@ -60,7 +64,7 @@ final class UVModelTests: XCTestCase {
     func testEquatorEquinoxPeakIsExtreme() {
         let f = DailyUVForecast.compute(for: utc(2024, 3, 20, 12),
                                         location: GeoLocation(latitude: 0, longitude: 0), calendar: .utc)
-        XCTAssertEqual(f.peak.clearSkyUVIndex, 14.5, accuracy: 1.0) // observed tropical clear-sky max ≈ 13–15
+        XCTAssertEqual(f.peak.clearSkyUVIndex, 12.6, accuracy: 0.5) // calibrated; cf. Darwin cloud-free noon ≈ 12–14
         XCTAssertEqual(f.peak.risk, .extreme)
     }
 
@@ -68,12 +72,12 @@ final class UVModelTests: XCTestCase {
         let munich = GeoLocation(latitude: 48.14, longitude: 11.58, altitude: 520)
         let summer = DailyUVForecast.compute(for: utc(2024, 6, 21, 12), location: munich, calendar: .utc)
         let winter = DailyUVForecast.compute(for: utc(2024, 12, 21, 12), location: munich, calendar: .utc)
-        // Measured clear-sky noon UVI in southern Germany: ~8 in June, < 1 in December.
-        XCTAssertEqual(summer.peak.uvIndex, 8.2, accuracy: 1.0)
+        // Clear-sky noon UVI in southern Germany: ~7–8 in June, < 1 in December.
+        XCTAssertEqual(summer.peak.uvIndex, 7.4, accuracy: 0.6)
         XCTAssertLessThan(winter.peak.uvIndex, 1.0)
         XCTAssertFalse(summer.protectionWindows.isEmpty)
-        // Typical clear-sky June daily dose at ~48°N: 50–65 SED.
-        XCTAssertEqual(summer.dailyDoseSED, 57, accuracy: 10)
+        // Clear-sky June daily dose at ~48°N: roughly 40–50 SED.
+        XCTAssertEqual(summer.dailyDoseSED, 46, accuracy: 6)
     }
 
     func testAltitudeIncreasesUV() {
