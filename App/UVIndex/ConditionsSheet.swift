@@ -74,8 +74,13 @@ struct ConditionsSheet: View {
                 } header: {
                     Text("Ozone")
                 } footer: {
-                    if let o = store.climatologicalOzone {
-                        Text("Built-in climatology for this place and month: \(Int(o)) DU")
+                    if let auto = store.automaticOzone {
+                        switch auto.origin {
+                        case .forecast:
+                            Text("Satellite forecast (KNMI/TEMIS): \(Int(auto.value)) DU" + (store.ozoneForecast.map { ", updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""))
+                        default:
+                            Text("Built-in climatology for this place and month: \(Int(auto.value)) DU. A satellite forecast is downloaded automatically when online.")
+                        }
                     }
                 }
             }
@@ -112,13 +117,13 @@ struct ConditionsSheet: View {
     private var ozoneOverrideEnabled: Binding<Bool> {
         Binding(
             get: { store.weather.ozoneOverride != nil },
-            set: { on in store.weather.ozoneOverride = on ? (store.climatologicalOzone ?? 300).rounded() : nil }
+            set: { on in store.weather.ozoneOverride = on ? (store.automaticOzone?.value ?? 300).rounded() : nil }
         )
     }
 
     private var ozoneValue: Binding<Double> {
         Binding(
-            get: { store.weather.ozoneOverride ?? store.climatologicalOzone ?? 300 },
+            get: { store.weather.ozoneOverride ?? store.automaticOzone?.value ?? 300 },
             set: { store.weather.ozoneOverride = $0 }
         )
     }

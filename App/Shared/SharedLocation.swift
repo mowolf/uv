@@ -26,13 +26,13 @@ struct UVSnapshot {
     let forecast: DailyUVForecast
     let isTomorrow: Bool
 
-    init(date: Date, location: GeoLocation, calendar: Calendar = .current) {
+    init(date: Date, location: GeoLocation, ozoneForecast: OzoneForecast? = nil, calendar: Calendar = .current) {
         self.date = date
-        current = UVCalculator().estimate(at: date, location: location).uvIndex
-        let today = DailyUVForecast.compute(for: date, location: location, calendar: calendar)
+        current = UVCalculator(ozoneForecast: ozoneForecast).estimate(at: date, location: location).uvIndex
+        let today = DailyUVForecast.compute(for: date, location: location, ozoneForecast: ozoneForecast, calendar: calendar)
         let afterSunset = today.sunset.map { date > $0 } ?? (today.maxSolarElevation <= 0 && date > today.solarNoon)
         if afterSunset, let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) {
-            forecast = DailyUVForecast.compute(for: tomorrow, location: location, calendar: calendar)
+            forecast = DailyUVForecast.compute(for: tomorrow, location: location, ozoneForecast: ozoneForecast, calendar: calendar)
             isTomorrow = true
         } else {
             forecast = today

@@ -150,6 +150,7 @@ public struct UVEstimate: Sendable, Equatable {
     public let date: Date
     public let sun: SolarPosition
     public let ozone: Double
+    public let ozoneOrigin: OzoneOrigin
     /// Clear-sky UV index (V1).
     public let clearSkyUVIndex: Double
     /// UV index after applying `WeatherConditions` (V2). Equals `clearSkyUVIndex` for `.clearSky`.
@@ -161,20 +162,31 @@ public struct UVEstimate: Sendable, Equatable {
 public struct UVCalculator: Sendable {
     public var model: ClearSkyUVModel
     public var weather: WeatherConditions
+    /// Cached downloaded ozone forecast; preferred over the climatology where it applies.
+    public var ozoneForecast: OzoneForecast?
 
-    public init(model: ClearSkyUVModel = .init(), weather: WeatherConditions = .clearSky) {
+    public init(model: ClearSkyUVModel = .init(), weather: WeatherConditions = .clearSky,
+                ozoneForecast: OzoneForecast? = nil) {
         self.model = model
         self.weather = weather
+        self.ozoneForecast = ozoneForecast
+    }
+
+    /// Ozone used for `date`: manual override → cached forecast → climatology.
+    public func ozone(at date: Date, location: GeoLocation) -> (value: Double, origin: OzoneOrigin) {
+        if let manual = weather.ozoneOverride { return (manual, .manual) }
+        if let f = ozoneForecast?.ozone(at: date, location: location) { return (f, .forecast) }
+        return (OzoneClimatology.totalOzone(latitude: location.latitude, longitude: location.longitude, date: date), .climatology)
     }
 
     public func estimate(at date: Date, location: GeoLocation) -> UVEstimate {
         let sun = SolarCalculator.position(at: date, location: location)
-        let ozone = weather.ozoneOverride ?? OzoneClimatology.totalOzone(latitude: location.latitude, longitude: location.longitude, date: date)
+        let (ozone, origin) = self.ozone(at: date, location: location)
         let clear = model.uvIndex(cosZenith: sun.cosZenith,
                                   ozone: ozone,
                                   altitudeMeters: location.altitude,
                                   earthSunDistance: sun.earthSunDistance)
-        return UVEstimate(date: date, sun: sun, ozone: ozone,
+        return UVEstimate(date: date, sun: sun, ozone: ozone, ozoneOrigin: origin,
                           clearSkyUVIndex: clear,
                           uvIndex: clear * weather.combinedFactor)
     }

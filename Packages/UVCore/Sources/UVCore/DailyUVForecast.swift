@@ -12,6 +12,7 @@ public struct DailyUVForecast: Sendable {
 
     public let location: GeoLocation
     public let weather: WeatherConditions
+    public let ozoneForecast: OzoneForecast?
     public let dayStart: Date
     public let dayEnd: Date
     public let samples: [Sample]
@@ -33,10 +34,11 @@ public struct DailyUVForecast: Sendable {
     public static func compute(for day: Date,
                                location: GeoLocation,
                                weather: WeatherConditions = .clearSky,
+                               ozoneForecast: OzoneForecast? = nil,
                                model: ClearSkyUVModel = .init(),
                                calendar: Calendar = .current,
                                step: TimeInterval = 300) -> DailyUVForecast {
-        let calc = UVCalculator(model: model, weather: weather)
+        let calc = UVCalculator(model: model, weather: weather, ozoneForecast: ozoneForecast)
         let start = calendar.startOfDay(for: day)
         // Handles 23 h / 25 h DST days.
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
@@ -102,7 +104,7 @@ public struct DailyUVForecast: Sendable {
         }
 
         return DailyUVForecast(
-            location: location, weather: weather,
+            location: location, weather: weather, ozoneForecast: ozoneForecast,
             dayStart: start, dayEnd: end, samples: samples,
             solarNoon: noon, maxSolarElevation: elevation(noon),
             sunrise: sunrise, sunset: sunset,
@@ -114,7 +116,7 @@ public struct DailyUVForecast: Sendable {
 
     /// UV estimate for an arbitrary instant with the same location/weather.
     public func estimate(at date: Date, model: ClearSkyUVModel = .init()) -> UVEstimate {
-        UVCalculator(model: model, weather: weather).estimate(at: date, location: location)
+        UVCalculator(model: model, weather: weather, ozoneForecast: ozoneForecast).estimate(at: date, location: location)
     }
 
     private static func interpolate(_ a: Sample, _ b: Sample, _ value: Double) -> Date {

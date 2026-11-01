@@ -3,6 +3,7 @@ import UVCore
 
 struct ContentView: View {
     @Environment(ForecastStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showConditions = false
 
     var body: some View {
@@ -62,6 +63,15 @@ struct ContentView: View {
             }
         }
         .onAppear { store.refreshLocation() }
+        // Refresh when the app comes back to the foreground, and the ozone forecast when the
+        // position changes (both are no-ops offline / when the cache is fresh).
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                store.refreshLocation()
+                Task { await store.refreshOzone() }
+            }
+        }
+        .task(id: store.location) { await store.refreshOzone() }
     }
 
     private var heroRisk: UVRisk? {
@@ -205,7 +215,7 @@ private struct StatsGrid: View {
                      value: "\(Int(forecast.maxSolarElevation.rounded()))°", detail: "at solar noon")
                 Tile(icon: "aqi.medium", title: "Daily dose",
                      value: String(format: "%.0f SED", forecast.dailyDoseSED),
-                     detail: "\(Int(forecast.peak.ozone)) DU ozone")
+                     detail: "O₃ \(Int(forecast.peak.ozone)) DU · \(forecast.peak.ozoneSourceLabel)")
             }
         }
     }

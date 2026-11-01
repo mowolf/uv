@@ -23,18 +23,26 @@ struct UVProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (UVEntry) -> Void) {
         let location = SharedLocation.load() ?? Self.sample
-        completion(UVEntry(date: .now, snapshot: UVSnapshot(date: .now, location: location)))
+        completion(UVEntry(date: .now, snapshot: UVSnapshot(date: .now, location: location, ozoneForecast: OzoneCache.load())))
     }
 
     /// Everything is calculated on-device, so the whole day can be pre-computed:
     /// one entry every 15 minutes for the next 12 hours, then WidgetKit asks again.
     func getTimeline(in context: Context, completion: @escaping (Timeline<UVEntry>) -> Void) {
         locator.currentLocation { location in
-            completion(Self.timeline(for: location))
+            guard let location else {
+                completion(Self.timeline(for: nil, ozone: nil))
+                return
+            }
+            // Opportunistic ozone refresh (short timeout; offline → cached forecast or climatology).
+            Task {
+                let ozone = await OzoneUpdater.refreshIfNeeded(for: location, timeout: 8)
+                completion(Self.timeline(for: location, ozone: ozone))
+            }
         }
     }
 
-    private static func timeline(for location: GeoLocation?) -> Timeline<UVEntry> {
+    private static func timeline(for location: GeoLocation?, ozone: OzoneForecast?) -> Timeline<UVEntry> {
         guard let location else {
             // Retry in 30 min (location permission may be granted in the meantime).
             return Timeline(entries: [UVEntry(date: .now, snapshot: nil)], policy: .after(.now.addingTimeInterval(1800)))
@@ -44,7 +52,7 @@ struct UVProvider: TimelineProvider {
             (Date.now.timeIntervalSinceReferenceDate / interval).rounded(.down) * interval)
         let entries = (0..<48).map { i -> UVEntry in
             let date = start.addingTimeInterval(Double(i) * interval)
-            return UVEntry(date: date, snapshot: UVSnapshot(date: date, location: location))
+            return UVEntry(date: date, snapshot: UVSnapshot(date: date, location: location, ozoneForecast: ozone))
         }
         return Timeline(entries: entries, policy: .atEnd)
     }
