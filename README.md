@@ -54,3 +54,26 @@ Munich June ≈ 8.7, Munich December < 1, Zugspitze (2962 m) June ≈ 10.3.
 - Ozone is climatological; a later online mode could fetch daily satellite ozone/cloud forecasts.
 - Cloud factors are empirical averages – broken cumulus can briefly *enhance* UV above clear sky.
 - Uses the device time zone for "today".
+
+## Install on your iPhone
+
+**Option A – Mac + cable (fastest):** `cd App && xcodegen`, open `UVIndex.xcodeproj`, select your team
+under *Signing & Capabilities*, plug in the iPhone (Developer Mode on) and press Run.
+
+**Option B – TestFlight via GitHub Actions (no Mac needed):** every push to `main` builds the app on a
+macOS runner and uploads it to TestFlight (`.github/workflows/ios.yml`). One-time setup:
+
+1. [App Store Connect](https://appstoreconnect.apple.com) → *Apps* → **+ New App**: platform iOS,
+   bundle ID `com.moritzwolf.uvindex` (register it first under *Certificates, IDs & Profiles → Identifiers*
+   if it isn't listed), any name/SKU.
+2. *Users and Access → Integrations → App Store Connect API* → generate a **Team key** with the
+   **Admin** role (needed for cloud-managed signing). Download the `.p8` file once.
+3. GitHub repo → *Settings → Secrets and variables → Actions*, add:
+   | Secret | Value |
+   |---|---|
+   | `APPLE_TEAM_ID` | 10-character Team ID (developer.apple.com → Membership) |
+   | `ASC_KEY_ID` | Key ID of the API key |
+   | `ASC_ISSUER_ID` | Issuer ID shown above the key list |
+   | `ASC_KEY_P8` | full contents of the `.p8` file, including the BEGIN/END lines |
+4. Re-run the workflow (*Actions → iOS → Run workflow*). After processing (~5–15 min) the build appears
+   in App Store Connect → TestFlight. Add yourself as an internal tester and install via the TestFlight app.
