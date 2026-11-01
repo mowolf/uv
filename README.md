@@ -1,0 +1,49 @@
+# UV Index (iOS, offline-first)
+
+Calculates the UV index on-device from **time/date + GPS position (lat, lon, altitude)**, no network needed.
+
+```
+Packages/UVCore/   Pure-Swift calculation library (Foundation only, unit-tested, runs on Linux too)
+App/               SwiftUI iOS 17 app (Swift Charts, CoreLocation), XcodeGen spec
+```
+
+## Build
+
+```sh
+# Core library + tests (macOS or Linux)
+cd Packages/UVCore && swift test
+swift run uvdemo 48.14 11.58 520 2025-06-21        # prints a day's curve in the terminal
+
+# iOS app
+brew install xcodegen
+cd App && xcodegen && open UVIndex.xcodeproj
+```
+
+## How the UV index is calculated
+
+1. **Sun position** – `SolarCalculator` (NOAA solar calculator / Meeus). Gives zenith angle,
+   azimuth, declination, equation of time and Earth–sun distance. Accuracy ≪ 0.1°.
+2. **Ozone** – `OzoneClimatology`: built-in monthly zonal-mean total ozone table (20° bands,
+   incl. Antarctic ozone hole), interpolated in latitude and day of year. ±10–15 % vs. reality.
+3. **Clear-sky UV (V1)** – Madronich (2007):
+   `UVI = 12.5 · cos(SZA)^2.42 · (O₃/300 DU)^-1.23`
+   × `(1 AU / r)²` (Earth–sun distance, ±3.4 %)
+   × `(1 + 0.07 · altitude_km)` (altitude effect).
+4. **Weather (V2)** – multiplicative factors from user input (`WeatherConditions`):
+   | Input | Factor |
+   |---|---|
+   | Cloud cover `c` + type | `1 − a·c^2.5`, a = 0.20 thin / 0.55 medium / 0.85 thick |
+   | Haze (aerosol optical depth τ) | `exp(−0.25·τ)` |
+   | Surroundings (albedo A) | `(1 − 0.02·0.3)/(1 − A·0.3)`: snow ≈ +30 %, sand ≈ +4 % |
+   | Ozone override | replaces climatology |
+5. **Daily curve** – `DailyUVForecast` samples the local calendar day every 5 min (DST-safe) and
+   derives peak / solar noon, sunrise/sunset (polar day/night aware), UV ≥ 3 protection windows
+   and the daily erythemal dose (SED).
+
+Sanity checks (clear sky, see tests): equator equinox ≈ 15, Sydney January ≈ 13,
+Munich June ≈ 8.7, Munich December < 1, Zugspitze (2962 m) June ≈ 10.3.
+
+## Limitations / next steps
+- Ozone is climatological; a later online mode could fetch daily satellite ozone/cloud forecasts.
+- Cloud factors are empirical averages – broken cumulus can briefly *enhance* UV above clear sky.
+- Uses the device time zone for "today".
