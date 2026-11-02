@@ -22,9 +22,78 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UVBATCH = os.path.join(HERE, "..", ".build", "release", "uvbatch")
 
 
+# Optional "live" ozone: daily KNMI/TEMIS GOME-2C assimilated total-ozone fields (0.5°, 12 UTC).
+OZONE = None
+
+
+class DailyOzone:
+    """Daily global ozone fields o3col_gome2c_YYYYMMDD12.hdf; bilinear in space, linear in time."""
+
+    # GOME-2C NRT reads +1.3 % above MSR-2 (the climatology's source); same factor as the app
+    # (TEMISOzone.msr2Harmonization).
+    HARMONIZATION = 1.013
+
+    def __init__(self, directory):
+        from pyhdf.SD import SD, SDC
+        self.fields = {}
+        for path in glob.glob(os.path.join(directory, "o3col_gome2c_*12.hdf")):
+            day = datetime.strptime(os.path.basename(path)[13:21], "%Y%m%d").replace(hour=12, tzinfo=timezone.utc)
+            sd = SD(path, SDC.READ)
+            at = sd.attributes()
+            # Grid differs by period (2025: 1° × 1.5°, 2026: 0.5° × 0.5°) – read it from the file.
+            self.fields[day.timestamp()] = (sd.select("O3_column").get().astype(float),
+                                            float(at["Latitude_step"]), float(at["Longitude_step"]),
+                                            float(at["Longitude_range"][0]))
+        self.times = sorted(self.fields)
+
+    def _at(self, entry, lat, lon):
+        field, dlat, dlon, lon0 = entry
+        nlat, nlon = field.shape
+        y = (min(max(lat, -90), 90) + 90) / dlat
+        j0 = min(int(y), nlat - 2); ty = y - j0
+        x = ((lon - lon0) / dlon) % nlon
+        i0 = int(x) % nlon; i1 = (i0 + 1) % nlon; tx = x - int(x)
+        a = field[j0, i0] * (1 - tx) + field[j0, i1] * tx
+        b = field[j0 + 1, i0] * (1 - tx) + field[j0 + 1, i1] * tx
+        return a * (1 - ty) + b * ty
+
+    def ozone(self, lat, lon, ts):
+        """DU at time ts, or None outside the available days."""
+        import bisect
+        k = bisect.bisect_left(self.times, ts)
+        if 0 < k < len(self.times) and self.times[k] - self.times[k - 1] <= 2 * 86400:
+            t0, t1 = self.times[k - 1], self.times[k]
+            w = (ts - t0) / (t1 - t0)
+            v = self._at(self.fields[t0], lat, lon) * (1 - w) + self._at(self.fields[t1], lat, lon) * w
+            return v / self.HARMONIZATION
+        for t in (self.times[k - 1] if k > 0 else None, self.times[k] if k < len(self.times) else None):
+            if t is not None and abs(ts - t) <= 12 * 3600:
+                return self._at(self.fields[t], lat, lon) / self.HARMONIZATION
+        return None
+
+
+_oz_cache = {}
+
+
+def ozone_for(lat, lon, ts):
+    """Live ozone for one (place, day) – evaluated at local solar noon of that day and cached."""
+    if OZONE is None:
+        return None
+    lat, lon = float(lat), float(lon)
+    noon = (int((ts + lon / 15 * 3600) // 86400) * 86400) + 43200 - lon / 15 * 3600
+    key = (round(lat, 3), round(lon, 3), noon)
+    if key not in _oz_cache:
+        _oz_cache[key] = OZONE.ozone(lat, lon, noon)
+    return _oz_cache[key]
+
+
 def run_model(rows):
-    """rows: iterable of (id, lat, lon, alt, unix_ts). Returns dict (id, ts) -> (uvi, sza, ozone)."""
-    inp = "".join(f"{i},{la},{lo},{al},{int(t)}\n" for i, la, lo, al, t in rows)
+    """rows: iterable of (id, lat, lon, alt, unix_ts). Returns dict (id, ts) -> (uvi, sza, ozone).
+    Uses live ozone (if loaded) as the model's ozone override, else the built-in climatology."""
+    def line(i, la, lo, al, t):
+        oz = ozone_for(la, lo, t)
+        return f"{i},{la},{lo},{al},{int(t)}" + (f",{oz:.1f}" if oz is not None else "") + "\n"
+    inp = "".join(line(*r) for r in rows)
     res = subprocess.run([UVBATCH], input=inp, capture_output=True, text=True, check=True).stdout
     out = {}
     for line in res.splitlines():
@@ -305,7 +374,11 @@ if __name__ == "__main__":
     p.add_argument("--arpansa", required=True)
     p.add_argument("--geonames", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--ozone-dir", help="daily GOME-2C ozone fields → use live ozone instead of climatology")
     a = p.parse_args()
+    if a.ozone_dir:
+        OZONE = DailyOzone(a.ozone_dir)
+        print(f"live ozone: {len(OZONE.times)} daily fields")
     os.makedirs(a.out, exist_ok=True)
     result = {"arpansa": validate_arpansa(a.arpansa, a.geonames, a.out),
               "cams": validate_cams(a.cities, a.cams, a.out)}

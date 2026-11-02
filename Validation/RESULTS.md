@@ -28,6 +28,7 @@ Peak (noon) UV index compared. Bias = UVCore − reference.
 | v0 | Madronich 2007 as published, zonal ozone table | 1.52 (+18 %) | 1.78 / 0.940 | — |
 | v1 | single scale factor ×0.844 | 0.49 | 0.92 / 0.940 | −2.55 |
 | **v2** | **2.5° lat×lon ozone grid (MSR-2) + altitude-dependent aerosol** | 0.52 | **0.84 / 0.952** | **+0.12** |
+| v2 + live ozone | daily satellite ozone instead of climatology (what the app uses when it has been online) | **0.50** | **0.80 / 0.957** | +1.20 |
 
 ![ARPANSA](results/arpansa.png)
 ![CAMS](results/cams.png)
@@ -62,6 +63,37 @@ CAMS 12.0, MET Norway 12.1. Two causes:
 Effect: Namche 7.1 → **8.9** (TEMIS 8.3, external median ≈ 10). High-altitude CAMS bias
 La Paz −2.6 → +0.1, Arequipa −2.4 → −0.4; global correlation 0.940 → 0.952; 20–40°S band −13 % → −7 %.
 ARPANSA ground truth stays within instrument uncertainty (RMSE 0.49 → 0.52; Canberra, 571 m, now +10 %).
+
+## Live ozone vs. built-in climatology
+
+When online, the app downloads the KNMI/TEMIS satellite ozone forecast and uses it instead of the
+climatology. To test that path on the same days, `validate.py --ozone-dir` feeds the model the
+**daily assimilated GOME-2C ozone fields** (TEMIS, 12 UTC, the analysis behind that forecast) for
+every ARPANSA day of 2025 and every CAMS day of Aug–Oct 2026, instead of the climatology.
+Results in `results_live/`.
+
+| | Built-in climatology | Live daily ozone |
+|---|---:|---:|
+| **ARPANSA** (measured) RMSE / MAE | 0.52 / 0.40 | **0.50 / 0.36** |
+| ARPANSA correlation / same WHO category | 0.988 / 87 % | **0.990 / 88 %** |
+| ARPANSA bias | −0.4 % | −1.7 % |
+| ARPANSA leave-one-station-out RMSE | 0.55 | **0.50** |
+| **CAMS** sunny days RMSE / MAE | 0.84 / 0.61 | **0.80 / 0.57** |
+| CAMS correlation / within ±1 / same category | 0.952 / 82 % / 79 % | **0.957 / 84 % / 81 %** |
+
+* Ozone variability is a real error source: with the climatology, the remaining day-to-day error
+  correlates r = 0.57 with the ozone anomaly. Live ozone reduces the spread of the error ratio from
+  7.5 % to 6.2 %.
+* **Harmonisation:** GOME-2C NRT reads a stable +1.3 % above MSR-2 (the climatology's source),
+  every month and latitude band of 2025 (+1.0…+1.6 %). Forecast values are divided by 1.013 in the app
+  (`TEMISOzone.msr2Harmonization`) and here, so forecast and climatology blend without a jump. The
+  remaining −1.7 % ARPANSA bias is real: 2025 ozone over Australia was ~1.5 % above the 2011–2025 mean.
+* Biggest gains where ozone deviates from its monthly mean: 20–40°S (RMSE 0.88 → 0.61), 40–60°N
+  (0.43 → 0.35), Sydney −1.1 → −0.5, Brasília −0.8 → −0.0 vs CAMS.
+* High-altitude cities move up vs CAMS (La Paz +0.1 → +1.2, Kathmandu +0.1 → +0.7). There is no
+  high-altitude ground truth to tell which is right; for Namche the external forecasts (8.3–12.1,
+  median ≈ 10) sit above both.
+* The app uses a 0–5-day *forecast* rather than this analysis, so in practice the gain is slightly smaller.
 
 ## Where it is still off (CAMS map)
 

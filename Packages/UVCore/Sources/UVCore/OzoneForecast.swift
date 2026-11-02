@@ -98,6 +98,12 @@ public struct OzoneForecast: Codable, Sendable, Equatable {
 public enum TEMISOzone {
     public static let source = "KNMI/TEMIS"
 
+    /// The TEMIS near-real-time product (GOME-2C assimilation) reads a stable +1.3 % (±0.3 %, all
+    /// months, all latitudes) above the MSR-2 reanalysis that the built-in climatology is built from
+    /// (compared for 2025, see Validation/RESULTS.md). Parsed values are divided by this factor so the
+    /// forecast and the climatology share one reference and blend without a jump.
+    public static let msr2Harmonization = 1.013
+
     public static func url(for location: GeoLocation) -> URL {
         URL(string: String(format: "https://www.temis.nl/uvradiation/nrt/uvindex.php?lon=%.4f&lat=%.4f",
                            location.longitude, location.latitude))!
@@ -124,7 +130,7 @@ public enum TEMISOzone {
                   (100...700).contains(ozone) else { continue }
             // Values are for local solar noon: 12:00 UTC shifted by longitude.
             let solarNoon = day.addingTimeInterval(12 * 3600 - location.longitude / 15 * 3600)
-            points.append(.init(date: solarNoon, ozone: ozone))
+            points.append(.init(date: solarNoon, ozone: ozone / msr2Harmonization))
         }
         guard !points.isEmpty else { return nil }
         return OzoneForecast(latitude: location.latitude, longitude: location.longitude,

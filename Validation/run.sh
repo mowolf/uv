@@ -29,3 +29,18 @@ python3 scripts/fetch_cams.py data/cities.csv "$WORK/cams.jsonl" 92
 
 python3 scripts/validate.py --cities data/cities.csv --cams "$WORK/cams.jsonl" \
   --arpansa "$WORK/arpansa" --geonames "$WORK/cities15000.txt" --out results
+
+# Same test with live ozone: daily KNMI/TEMIS GOME-2C assimilated fields (needs `pip install pyhdf`)
+mkdir -p "$WORK/o3daily"
+python3 - "$WORK/cams.jsonl" <<'PY' | (cd "$WORK/o3daily" && xargs -n1 -P8 curl -sSfLO -C - 2>/dev/null || true)
+import json, sys
+from datetime import date, timedelta
+days = {date(2025, 1, 1) + timedelta(i) for i in range(365)}           # ARPANSA year
+t = json.loads(open(sys.argv[1]).readline())["time"]
+d0, d1 = date.fromisoformat(t[0][:10]), date.fromisoformat(t[-1][:10])  # CAMS period
+days |= {d0 + timedelta(i) for i in range(-1, (d1 - d0).days + 2)}
+for d in sorted(days):
+    print(f"https://d1qb6yzwaaq4he.cloudfront.net/protocols/o3field/gome2c/{d:%Y}/{d:%m}/o3col_gome2c_{d:%Y%m%d}12.hdf")
+PY
+python3 scripts/validate.py --cities data/cities.csv --cams "$WORK/cams.jsonl" \
+  --arpansa "$WORK/arpansa" --geonames "$WORK/cities15000.txt" --ozone-dir "$WORK/o3daily" --out results_live

@@ -40,8 +40,9 @@ final class OzoneForecastTests: XCTestCase {
     func testParsesTEMISTable() {
         let f = forecast
         XCTAssertEqual(f.points.count, 6)
-        XCTAssertEqual(f.points.first?.ozone, 244.3)
-        XCTAssertEqual(f.points.last?.ozone, 251.8)
+        // Harmonised to the MSR-2 reference of the climatology.
+        XCTAssertEqual(f.points.first!.ozone, 244.3 / TEMISOzone.msr2Harmonization, accuracy: 1e-9)
+        XCTAssertEqual(f.points.last!.ozone, 251.8 / TEMISOzone.msr2Harmonization, accuracy: 1e-9)
         // Local solar noon at 86.7°E ≈ 06:13 UTC.
         assertTime(f.points.first?.date, utc(2026, 11, 1, 6, 13), tolerance: 60)
         XCTAssertEqual(f.source, "KNMI/TEMIS")
@@ -54,7 +55,7 @@ final class OzoneForecastTests: XCTestCase {
     func testInterpolatesWithinForecast() {
         let f = forecast
         let midway = f.points[0].date.addingTimeInterval(12 * 3600)
-        XCTAssertEqual(f.ozone(at: midway, location: namche)!, (244.3 + 242.8) / 2, accuracy: 0.01)
+        XCTAssertEqual(f.ozone(at: midway, location: namche)!, (244.3 + 242.8) / 2 / TEMISOzone.msr2Harmonization, accuracy: 0.01)
     }
 
     func testAnomalyDecaysAfterForecastEnds() {
@@ -85,7 +86,7 @@ final class OzoneForecastTests: XCTestCase {
     func testCalculatorPrefersOverrideThenForecastThenClimatology() {
         let date = forecast.points[1].date
         let withForecast = UVCalculator(ozoneForecast: forecast).estimate(at: date, location: namche)
-        XCTAssertEqual(withForecast.ozone, 242.8, accuracy: 0.01)
+        XCTAssertEqual(withForecast.ozone, 242.8 / TEMISOzone.msr2Harmonization, accuracy: 0.01)
         XCTAssertEqual(withForecast.ozoneOrigin, .forecast)
 
         let manual = UVCalculator(weather: WeatherConditions(ozoneOverride: 300), ozoneForecast: forecast)
