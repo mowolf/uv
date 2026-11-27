@@ -116,7 +116,7 @@ struct UVWidget: Widget {
             UVWidgetView(entry: entry)
         }
         .configurationDisplayName("UV Index")
-        .description("Current UV index, today's maximum and when you need sun protection.")
+        .description("Current UV index, today's maximum and when you need sun protection. Assumes a clear sky.")
         .supportedFamilies([.systemSmall, .systemMedium,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
@@ -178,13 +178,13 @@ private struct SmallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("UV").font(.caption.weight(.semibold))
+                Text("UV · clear sky").font(.caption.weight(.semibold))
                 Spacer()
                 Image(systemName: "location.fill").font(.caption2)
             }
             .foregroundStyle(.secondary)
 
-            Text(s.current.uvFormatted)
+            Text(s.current.uvWhole)
                 .font(.system(size: 44, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .minimumScaleFactor(0.7)
@@ -194,7 +194,7 @@ private struct SmallView: View {
 
             Spacer(minLength: 4)
 
-            Label("\(maxLabel(s)) \(s.peak.uvFormatted) · \(s.peakTime)", systemImage: "sun.max.fill")
+            Label("\(maxLabel(s)) \(s.peak.uvWhole) · \(s.peakTime)", systemImage: "sun.max.fill")
                 .font(.caption2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -240,7 +240,7 @@ private struct MiniChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .foregroundStyle(UVGradient.forPeak(forecast.peak.uvIndex))
             }
-            RuleMark(y: .value("Protect", 3))
+            RuleMark(y: .value("Protect", 2.5)) // rounds to UV 3
                 .lineStyle(StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
                 .foregroundStyle(Color.secondary)
             if let now, now >= start, now <= end {
@@ -285,10 +285,10 @@ private struct RectangularView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("UV \(s.current.uvFormatted) · \(s.risk.title)")
+            Text("UV \(s.current.uvWhole) · \(s.risk.title)")
                 .font(.headline)
                 .widgetAccentable()
-            Text("\(maxLabel(s)) \(s.peak.uvFormatted) at \(s.peakTime)")
+            Text("\(maxLabel(s)) \(s.peak.uvWhole) at \(s.peakTime)")
                 .font(.caption)
             Text(s.protectionRange.map { "UV≥3 \($0)" } ?? "UV stays below 3")
                 .font(.caption)
@@ -304,9 +304,9 @@ private struct InlineView: View {
 
     var body: some View {
         if let range = s.protectionRange {
-            Text("☀︎ UV \(Int(s.current.rounded())) · max \(Int(s.peak.rounded())) · \(range)")
+            Text("☀︎ UV \(s.current.uvWhole) · max \(s.peak.uvWhole) · \(range)")
         } else {
-            Text("☀︎ UV \(Int(s.current.rounded())) · max \(Int(s.peak.rounded()))")
+            Text("☀︎ UV \(s.current.uvWhole) · max \(s.peak.uvWhole)")
         }
     }
 }

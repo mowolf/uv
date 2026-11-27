@@ -10,23 +10,38 @@ final class ForecastStore {
     let locationProvider = LocationProvider()
 
     var selectedDay: Date = .now
-    var weather: WeatherConditions = .clearSky
     /// Cached satellite ozone forecast (KNMI/TEMIS), refreshed opportunistically when online.
     private(set) var ozoneForecast: OzoneForecast? = OzoneCache.load()
     /// Ticks every minute so the "now" marker and current value stay fresh.
     private(set) var now: Date = .now
 
+    /// Weather inputs per calendar day ("yyyy-MM-dd"); days without an entry are clear sky.
+    /// Only today's entry is saved, and it expires at midnight.
+    private var conditions: [String: WeatherConditions] = [:]
+    private static let conditionsKey = "todayConditions"
+
     private var timer: Timer?
 
     init() {
+        loadTodayConditions()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            self?.now = .now
+            self?.tick()
         }
     }
 
     var location: GeoLocation? { locationProvider.location }
 
     var isToday: Bool { Calendar.current.isDate(selectedDay, inSameDayAs: now) }
+
+    /// Conditions for the selected day.
+    var weather: WeatherConditions {
+        get { conditions[Self.key(for: selectedDay)] ?? .clearSky }
+        set {
+            let key = Self.key(for: selectedDay)
+            conditions[key] = newValue.isClearSky ? nil : newValue
+            if key == Self.key(for: now) { saveTodayConditions() }
+        }
+    }
 
     var forecast: DailyUVForecast? {
         guard let location else { return nil }
@@ -36,6 +51,16 @@ final class ForecastStore {
     var current: UVEstimate? {
         guard let location, isToday else { return nil }
         return UVCalculator(weather: weather, ozoneForecast: ozoneForecast).estimate(at: now, location: location)
+    }
+
+    /// Tomorrow's forecast, offered on today's page once the sun has set.
+    var tomorrow: DailyUVForecast? {
+        guard isToday, let location, let today = forecast else { return nil }
+        let sunIsDown = today.sunset.map { now > $0 } ?? (today.maxSolarElevation <= 0)
+        guard sunIsDown, let next = Calendar.current.date(byAdding: .day, value: 1, to: now) else { return nil }
+        return DailyUVForecast.compute(for: next, location: location,
+                                       weather: conditions[Self.key(for: next)] ?? .clearSky,
+                                       ozoneForecast: ozoneForecast)
     }
 
     /// Automatic ozone (forecast if available, else climatology) at solar noon of the selected day,
@@ -57,7 +82,60 @@ final class ForecastStore {
     }
 
     func refreshLocation() {
-        now = .now
+        tick()
         locationProvider.refresh()
+    }
+
+    /// App returned to the foreground: catch up with the clock (the timer doesn't run in the
+    /// background) and get a fresh position.
+    func becameActive() {
+        refreshLocation()
+    }
+
+    // MARK: - Clock
+
+    private func tick() {
+        let previous = now
+        now = .now
+        let calendar = Calendar.current
+        guard !calendar.isDate(previous, inSameDayAs: now) else { return }
+        // New day: follow it if the user was looking at "today", keep an explicitly picked date.
+        if calendar.isDate(selectedDay, inSameDayAs: previous) {
+            selectedDay = now
+        }
+        // Yesterday's conditions no longer apply.
+        let today = Self.key(for: now)
+        conditions = conditions.filter { $0.key >= today }
+        saveTodayConditions()
+    }
+
+    // MARK: - Persistence (today's conditions only)
+
+    private struct SavedConditions: Codable {
+        var day: String
+        var weather: WeatherConditions
+    }
+
+    private func loadTodayConditions() {
+        guard let data = UserDefaults.standard.data(forKey: Self.conditionsKey),
+              let saved = try? JSONDecoder().decode(SavedConditions.self, from: data),
+              saved.day == Self.key(for: now) else { return }
+        conditions[saved.day] = saved.weather
+    }
+
+    private func saveTodayConditions() {
+        let today = Self.key(for: now)
+        if let weather = conditions[today],
+           let data = try? JSONEncoder().encode(SavedConditions(day: today, weather: weather)) {
+            UserDefaults.standard.set(data, forKey: Self.conditionsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.conditionsKey)
+        }
+    }
+
+    /// Sortable calendar-day key in the device time zone.
+    static func key(for date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }

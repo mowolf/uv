@@ -1,12 +1,94 @@
 import SwiftUI
 import UVCore
 
-/// V2: manual weather inputs that modify the clear-sky UV index.
+// MARK: - Presets
+
+/// Simple sky choices that map onto the cloud model; the sliders live under "Advanced".
+enum SkyPreset: CaseIterable, Identifiable {
+    case sunny, partlyCloudy, overcast, rain
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .sunny: return "Sunny"
+        case .partlyCloudy: return "Partly cloudy"
+        case .overcast: return "Overcast"
+        case .rain: return "Rain"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .sunny: return "sun.max.fill"
+        case .partlyCloudy: return "cloud.sun.fill"
+        case .overcast: return "cloud.fill"
+        case .rain: return "cloud.rain.fill"
+        }
+    }
+
+    var cloudCover: Double {
+        switch self {
+        case .sunny: return 0
+        case .partlyCloudy: return 0.5
+        case .overcast, .rain: return 1
+        }
+    }
+
+    var cloudType: CloudType {
+        switch self {
+        case .sunny, .partlyCloudy, .overcast: return .medium
+        case .rain: return .thick
+        }
+    }
+
+    func apply(to weather: inout WeatherConditions) {
+        weather.cloudCover = cloudCover
+        weather.cloudType = cloudType
+    }
+
+    /// The preset matching the current cloud inputs, nil for custom slider values.
+    static func matching(_ weather: WeatherConditions) -> SkyPreset? {
+        if weather.cloudCover == 0 { return .sunny }
+        return allCases.first { $0 != .sunny && abs($0.cloudCover - weather.cloudCover) < 0.001 && $0.cloudType == weather.cloudType }
+    }
+}
+
+extension WeatherConditions {
+    /// Short description of what the forecast assumes, e.g. "Overcast · on snow".
+    var summary: String {
+        if isClearSky { return "Clear sky" }
+        var parts: [String] = []
+        if let preset = SkyPreset.matching(self) {
+            parts.append(preset == .sunny ? "Sunny" : preset.title)
+        } else {
+            parts.append("\(Int((cloudCover * 100).rounded())) % clouds")
+        }
+        if aerosolOpticalDepth >= 0.1 { parts.append("hazy") }
+        switch surface {
+        case .grass: break
+        case .water: parts.append("near water")
+        case .sand: parts.append("on sand")
+        case .snow: parts.append("on snow")
+        }
+        if ozoneOverride != nil { parts.append("custom ozone") }
+        return parts.joined(separator: " · ")
+    }
+
+    var symbol: String {
+        SkyPreset.matching(self)?.symbol ?? "cloud.sun.fill"
+    }
+}
+
+// MARK: - Sheet
+
+/// Weather inputs that modify the clear-sky UV index, for the selected day.
 /// Presented as a sheet (Liquid Glass background at the medium detent) so the
-/// effect on the peak value is visible while dragging the sliders.
+/// effect on the peak value is visible while changing them.
 struct ConditionsSheet: View {
     @Environment(ForecastStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var showAdvanced = false
 
     var body: some View {
         @Bindable var store = store
@@ -38,50 +120,63 @@ struct ConditionsSheet: View {
                     }
                 }
 
-                Section("Clouds") {
-                    SliderRow(title: "Cover", value: $store.weather.cloudCover, range: 0...1, step: 0.05,
-                              label: "\(Int((store.weather.cloudCover * 100).rounded())) %")
-                    Picker("Type", selection: $store.weather.cloudType) {
-                        Text("Thin").tag(CloudType.thin)
-                        Text("Medium").tag(CloudType.medium)
-                        Text("Thick").tag(CloudType.thick)
+                Section {
+                    PresetPicker(weather: $store.weather)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                } header: {
+                    Text("Sky")
+                } footer: {
+                    if SkyPreset.matching(store.weather) == nil {
+                        Text("Custom cloud cover, set under Advanced.")
                     }
-                    .pickerStyle(.segmented)
-                    .disabled(store.weather.cloudCover == 0)
                 }
 
-                Section("Air") {
-                    SliderRow(title: "Haze / smoke", value: $store.weather.aerosolOpticalDepth, range: 0...1.5, step: 0.05,
-                              label: hazeLabel)
-                }
-
-                Section("Surroundings") {
-                    Picker("Surface", selection: $store.weather.surface) {
+                Section {
+                    Picker("Surroundings", selection: $store.weather.surface) {
                         Text("Grass").tag(SurfaceType.grass)
                         Text("Water").tag(SurfaceType.water)
                         Text("Sand").tag(SurfaceType.sand)
                         Text("Snow").tag(SurfaceType.snow)
                     }
                     .pickerStyle(.segmented)
+                } header: {
+                    Text("Surroundings")
+                } footer: {
+                    Text("Snow, sand and water reflect UV and raise your exposure.")
                 }
 
                 Section {
-                    Toggle("Custom ozone", isOn: ozoneOverrideEnabled)
-                    if store.weather.ozoneOverride != nil {
-                        SliderRow(title: "Total ozone", value: ozoneValue, range: 150...500, step: 5,
-                                  label: "\(Int(store.weather.ozoneOverride ?? 0)) DU")
-                    }
-                } header: {
-                    Text("Ozone")
-                } footer: {
-                    if let auto = store.automaticOzone {
-                        switch auto.origin {
-                        case .forecast:
-                            Text("Satellite forecast (KNMI/TEMIS): \(Int(auto.value)) DU" + (store.ozoneForecast.map { ", updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""))
-                        default:
-                            Text("Built-in climatology for this place and month: \(Int(auto.value)) DU. A satellite forecast is downloaded automatically when online.")
+                    DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                        SliderRow(title: "Cloud cover", value: $store.weather.cloudCover, range: 0...1, step: 0.05,
+                                  label: "\(Int((store.weather.cloudCover * 100).rounded())) %")
+                        Picker("Cloud type", selection: $store.weather.cloudType) {
+                            Text("Thin").tag(CloudType.thin)
+                            Text("Medium").tag(CloudType.medium)
+                            Text("Thick").tag(CloudType.thick)
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(store.weather.cloudCover == 0)
+
+                        SliderRow(title: "Haze / smoke", value: $store.weather.aerosolOpticalDepth, range: 0...1.5, step: 0.05,
+                                  label: hazeLabel)
+
+                        Toggle("Custom ozone", isOn: ozoneOverrideEnabled)
+                        if store.weather.ozoneOverride != nil {
+                            SliderRow(title: "Total ozone", value: ozoneValue, range: 150...500, step: 5,
+                                      label: "\(Int(store.weather.ozoneOverride ?? 0)) DU")
+                        }
+                        if let auto = store.automaticOzone {
+                            Text(ozoneSourceText(auto))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let forecast = store.forecast {
+                            LabeledContent("Daily UV dose", value: String(format: "%.1f SED", forecast.dailyDoseSED))
+                                .monospacedDigit()
                         }
                     }
+                } footer: {
+                    Text(dayNote)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -99,6 +194,12 @@ struct ConditionsSheet: View {
         }
     }
 
+    private var dayNote: String {
+        store.isToday
+            ? "These conditions apply to today and are reset at midnight."
+            : "These conditions apply to \(store.selectedDay.formatted(.dateTime.weekday(.wide).day().month())) only."
+    }
+
     private var hazeLabel: String {
         switch store.weather.aerosolOpticalDepth {
         case ..<0.1: return "None"
@@ -114,6 +215,16 @@ struct ConditionsSheet: View {
         return pct >= 0 ? "+\(pct) %" : "\(pct) %"
     }
 
+    private func ozoneSourceText(_ auto: (value: Double, origin: OzoneOrigin)) -> String {
+        switch auto.origin {
+        case .forecast:
+            let updated = store.ozoneForecast.map { ", updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
+            return "Ozone from the KNMI/TEMIS satellite forecast: \(Int(auto.value)) DU\(updated)."
+        default:
+            return "Ozone from the built-in climatology for this place and month: \(Int(auto.value)) DU. A satellite forecast is downloaded automatically when online."
+        }
+    }
+
     private var ozoneOverrideEnabled: Binding<Bool> {
         Binding(
             get: { store.weather.ozoneOverride != nil },
@@ -126,6 +237,44 @@ struct ConditionsSheet: View {
             get: { store.weather.ozoneOverride ?? store.automaticOzone?.value ?? 300 },
             set: { store.weather.ozoneOverride = $0 }
         )
+    }
+}
+
+private struct PresetPicker: View {
+    @Binding var weather: WeatherConditions
+
+    var body: some View {
+        let selected = SkyPreset.matching(weather)
+        HStack(spacing: 8) {
+            ForEach(SkyPreset.allCases) { preset in
+                Button {
+                    withAnimation(.snappy) { preset.apply(to: &weather) }
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: preset.symbol)
+                            .symbolRenderingMode(.multicolor)
+                            .font(.title2)
+                        Text(preset.title)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .padding(.vertical, 6)
+                    .background(selected == preset ? Color.accentColor.opacity(0.18) : Color.clear,
+                                in: .rect(cornerRadius: 14))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(selected == preset ? Color.accentColor : Color.secondary.opacity(0.25),
+                                          lineWidth: selected == preset ? 2 : 1)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected == preset ? .isSelected : [])
+            }
+        }
     }
 }
 

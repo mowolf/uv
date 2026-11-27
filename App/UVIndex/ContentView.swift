@@ -4,7 +4,12 @@ import UVCore
 struct ContentView: View {
     @Environment(ForecastStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showConditions = false
+    @State private var sheet: SheetKind?
+
+    enum SheetKind: Identifiable {
+        case conditions, location, about
+        var id: Self { self }
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -14,20 +19,28 @@ struct ContentView: View {
                 if let forecast = store.forecast {
                     ScrollView {
                         VStack(spacing: 20) {
-                            Hero(current: store.current, forecast: forecast)
+                            Hero(current: store.current, forecast: forecast, tomorrow: store.tomorrow,
+                                 weather: store.weather,
+                                 onConditions: { sheet = .conditions },
+                                 onTomorrow: { showTomorrow() })
                             ChartCard(forecast: forecast, now: store.isToday ? store.now : nil)
                             StatsGrid(forecast: forecast)
-                            Footer(provider: store.locationProvider, location: forecast.location)
+                            Footer(provider: store.locationProvider, location: forecast.location,
+                                   onLocation: { sheet = .location }, onAbout: { sheet = .about })
                         }
                         .padding(.horizontal)
                         .padding(.bottom, 24)
                     }
                     .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+                    .refreshable {
+                        store.refreshLocation()
+                        await store.refreshOzone()
+                    }
                     .safeAreaInset(edge: .bottom) {
                         DayBar(day: $store.selectedDay)
                     }
                 } else {
-                    NoLocationView(provider: store.locationProvider)
+                    NoLocationView(provider: store.locationProvider, onChoosePlace: { sheet = .location })
                 }
             }
             .background { SkyBackground(risk: heroRisk) }
@@ -37,37 +50,51 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        store.refreshLocation()
+                        sheet = .location
                     } label: {
                         if store.locationProvider.isLocating {
                             ProgressView()
                         } else {
-                            Image(systemName: "location.fill")
+                            Image(systemName: store.locationProvider.isManual ? "mappin.and.ellipse" : "location.fill")
                         }
                     }
-                    .accessibilityLabel("Update location")
+                    .accessibilityLabel("Location")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        showConditions = true
+                        sheet = .conditions
                     } label: {
-                        Image(systemName: store.weather.isClearSky ? "sun.max.fill" : "cloud.sun.fill")
+                        Image(systemName: store.weather.isClearSky ? "sun.max.fill" : store.weather.symbol)
                             .symbolRenderingMode(.multicolor)
                     }
                     .accessibilityLabel("Weather conditions")
+                    .disabled(store.forecast == nil)
+
+                    Button {
+                        sheet = .about
+                    } label: {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel("About")
                 }
             }
-            .sheet(isPresented: $showConditions) {
-                ConditionsSheet()
-                    .presentationDetents([.medium, .large])
+            .sheet(item: $sheet) { kind in
+                switch kind {
+                case .conditions:
+                    ConditionsSheet().presentationDetents([.medium, .large])
+                case .location:
+                    LocationSheet()
+                case .about:
+                    AboutSheet()
+                }
             }
         }
         .onAppear { store.refreshLocation() }
-        // Refresh when the app comes back to the foreground, and the ozone forecast when the
-        // position changes (both are no-ops offline / when the cache is fresh).
+        // Catch up when the app comes back to the foreground (new day, new position, ozone forecast);
+        // also refresh the ozone forecast when the position changes. No-ops offline / with a fresh cache.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                store.refreshLocation()
+                store.becameActive()
                 Task { await store.refreshOzone() }
             }
         }
@@ -76,6 +103,11 @@ struct ContentView: View {
 
     private var heroRisk: UVRisk? {
         store.current?.risk ?? store.forecast?.peak.risk
+    }
+
+    private func showTomorrow() {
+        guard let next = Calendar.current.date(byAdding: .day, value: 1, to: store.now) else { return }
+        withAnimation(.snappy) { store.selectedDay = next }
     }
 }
 
@@ -104,64 +136,139 @@ private struct SkyBackground: View {
 private struct Hero: View {
     let current: UVEstimate?
     let forecast: DailyUVForecast
+    let tomorrow: DailyUVForecast?
+    let weather: WeatherConditions
+    let onConditions: () -> Void
+    let onTomorrow: () -> Void
+
+    /// Scales with Dynamic Type, capped so the number still fits next to nothing at the largest sizes.
+    @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 104
 
     var body: some View {
+        // UV indices are reported as whole numbers (WHO); the category uses the same rounding.
         let value = current?.uvIndex ?? forecast.peak.uvIndex
         let risk = UVRisk(uvIndex: value)
 
-        VStack(spacing: 6) {
-            Text(current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text(value.uvFormatted)
-                .font(.system(size: 104, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText(value: value))
-                .animation(.snappy, value: value)
-            Text(risk.title)
-                .font(.title3.weight(.semibold))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .glassEffect(.regular.tint(risk.color.opacity(0.5)), in: .capsule)
-            Text(risk.advice)
+        VStack(spacing: 10) {
+            VStack(spacing: 6) {
+                Text(caption)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text(value.uvWhole)
+                    .font(.system(size: min(valueSize, 140), weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: value.rounded()))
+                    .animation(.snappy, value: value.rounded())
+                    .accessibilityLabel("UV index \(value.uvWhole)")
+                Text(risk.title)
+                    .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular.tint(risk.color.opacity(0.5)), in: .capsule)
+            }
+            .accessibilityElement(children: .combine)
+
+            // What the number assumes – the app can't see the sky.
+            Button(action: onConditions) {
+                HStack(spacing: 6) {
+                    Image(systemName: weather.isClearSky ? "sun.max.fill" : weather.symbol)
+                        .symbolRenderingMode(.multicolor)
+                    Text(weather.isClearSky ? "Assuming clear sky" : weather.summary)
+                        .foregroundStyle(.primary)
+                    Text("Adjust").foregroundStyle(.tint)
+                }
+                .font(.subheadline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .buttonStyle(.glass)
+            .accessibilityHint("Set clouds, haze and surroundings")
+
+            AnswerCard(protection: protection, peak: peakText)
+                .padding(.top, 4)
+
+            Text(adviceRisk.advice)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.top, 6)
                 .padding(.horizontal, 24)
-            if let threshold = thresholdText {
-                Label(threshold.text, systemImage: threshold.icon)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.3)), in: .capsule)
-                    .padding(.top, 4)
+
+            if let tomorrow {
+                Button(action: onTomorrow) {
+                    Label {
+                        Text(tomorrowText(tomorrow))
+                    } icon: {
+                        Image(systemName: "sunrise.fill").symbolRenderingMode(.multicolor)
+                    }
+                    .font(.subheadline)
+                }
+                .buttonStyle(.glass)
+                .accessibilityHint("Shows tomorrow's forecast")
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
-        .accessibilityElement(children: .combine)
     }
 }
 
 private extension Hero {
-    /// Next crossing of UV 3 relative to now (today) or the day's range (other days).
-    var thresholdText: (text: String, icon: String)? {
+    var caption: String {
+        current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))"
+    }
+
+    /// "Do I need protection, and when?" – relative to now on today's page.
+    var protection: (text: String, icon: String) {
         let windows = forecast.protectionWindows
-        let t: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) }
         guard let first = windows.first, let last = windows.last else {
-            return ("UV stays below 3 all day", "checkmark.circle")
+            return ("UV stays below 3, no protection needed", "checkmark.circle.fill")
         }
         guard let now = current?.date else {
-            return ("UV 3+ from \(t(first.start)) to \(t(last.end))", "umbrella.fill")
+            return ("UV ≥ 3 from \(first.start.shortTime) to \(last.end.shortTime)", "umbrella.fill")
         }
         if let w = windows.first(where: { $0.contains(now) }) {
-            return w.end < forecast.dayEnd ? ("UV above 3 until \(t(w.end))", "arrow.down.right") : ("UV above 3", "umbrella.fill")
+            return w.end < forecast.dayEnd ? ("UV ≥ 3 now, until \(w.end.shortTime)", "umbrella.fill")
+                                           : ("UV ≥ 3 now", "umbrella.fill")
         }
         if let next = windows.first(where: { $0.start > now }) {
-            return ("UV reaches 3 at \(t(next.start))", "arrow.up.right")
+            return ("UV ≥ 3 from \(next.start.shortTime) to \(next.end.shortTime)", "umbrella.fill")
         }
-        return ("UV below 3 for the rest of the day", "checkmark.circle")
+        return ("UV below 3 for the rest of today", "checkmark.circle.fill")
+    }
+
+    var peakText: String {
+        let isPast = current.map { $0.date > forecast.solarNoon } ?? false
+        return "\(isPast ? "Peaked" : "Peaks") at \(forecast.peak.uvIndex.uvWhole) around \(forecast.solarNoon.shortTime)"
+    }
+
+    func tomorrowText(_ f: DailyUVForecast) -> String {
+        let protection = f.protectionRange.map { "UV ≥ 3 \($0)" } ?? "no protection needed"
+        return "Tomorrow: peak \(f.peak.uvIndex.uvWhole) at \(f.solarNoon.shortTime) · \(protection)"
+    }
+
+    /// Before today's protection window ends, advise for the day's peak (not the low morning value).
+    var adviceRisk: UVRisk {
+        guard let current else { return forecast.peak.risk }
+        if let last = forecast.protectionWindows.last, current.date < last.end { return forecast.peak.risk }
+        return current.risk
+    }
+}
+
+private struct AnswerCard: View {
+    let protection: (text: String, icon: String)
+    let peak: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(protection.text, systemImage: protection.icon)
+                .font(.headline)
+            Label(peak, systemImage: "sun.max.fill")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.15)), in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -196,38 +303,43 @@ private struct ChartCard: View {
 
 private struct StatsGrid: View {
     let forecast: DailyUVForecast
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // One column at accessibility text sizes so values aren't squeezed.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2)
         GlassEffectContainer(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 12) {
                 Tile(icon: "sun.max.fill", title: "Peak",
-                     value: forecast.peak.uvIndex.uvFormatted,
-                     detail: forecast.solarNoon.formatted(date: .omitted, time: .shortened))
-                Tile(icon: "umbrella.fill", title: "Protect",
-                     value: protectionValue, detail: protectionDetail)
+                     value: forecast.peak.uvIndex.uvWhole,
+                     detail: "at \(forecast.solarNoon.shortTime)")
+                Tile(icon: "umbrella.fill", title: "Protection",
+                     value: protectionDuration,
+                     detail: forecast.protectionRange ?? "UV stays below 3")
                 Tile(icon: "sunrise.fill", title: "Sunrise",
-                     value: forecast.sunrise?.formatted(date: .omitted, time: .shortened) ?? "–",
+                     value: forecast.sunrise?.shortTime ?? "–",
                      detail: forecast.sunrise == nil ? polarText : nil)
                 Tile(icon: "sunset.fill", title: "Sunset",
-                     value: forecast.sunset?.formatted(date: .omitted, time: .shortened) ?? "–",
+                     value: forecast.sunset?.shortTime ?? "–",
                      detail: forecast.sunset == nil ? polarText : nil)
                 Tile(icon: "angle", title: "Sun angle",
-                     value: "\(Int(forecast.maxSolarElevation.rounded()))°", detail: "at solar noon")
-                Tile(icon: "aqi.medium", title: "Daily dose",
-                     value: String(format: "%.0f SED", forecast.dailyDoseSED),
-                     detail: "O₃ \(Int(forecast.peak.ozone)) DU · \(forecast.peak.ozoneSourceLabel)")
+                     value: "\(Int(forecast.maxSolarElevation.rounded()))°", detail: "at midday")
+                Tile(icon: "clock", title: "Daylight",
+                     value: daylight, detail: nil)
             }
         }
     }
 
-    private var protectionValue: String {
-        guard let first = forecast.protectionWindows.first,
-              let last = forecast.protectionWindows.last else { return "None" }
-        return "\(first.start.formatted(.dateTime.hour().minute()))–\(last.end.formatted(.dateTime.hour().minute()))"
+    private var protectionDuration: String {
+        let seconds = forecast.protectionWindows.reduce(0.0) { $0 + $1.duration }
+        return seconds > 0 ? seconds.hoursMinutes : "Not needed"
     }
 
-    private var protectionDetail: String {
-        forecast.protectionWindows.isEmpty ? "UV stays below 3" : "UV 3 or higher"
+    private var daylight: String {
+        if let rise = forecast.sunrise, let set = forecast.sunset, set > rise {
+            return set.timeIntervalSince(rise).hoursMinutes
+        }
+        return forecast.maxSolarElevation > 0 ? "24 h" : "0 h"
     }
 
     private var polarText: String { forecast.maxSolarElevation > 0 ? "Polar day" : "Polar night" }
@@ -252,6 +364,7 @@ private struct Tile: View {
             Text(detail ?? " ")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -312,19 +425,25 @@ private struct DayBar: View {
 private struct Footer: View {
     let provider: LocationProvider
     let location: GeoLocation
+    let onLocation: () -> Void
+    let onAbout: () -> Void
 
     var body: some View {
-        VStack(spacing: 4) {
-            Label(String(format: "%.3f°, %.3f° · %.0f m", location.latitude, location.longitude, location.altitude),
-                  systemImage: "location")
-                .monospacedDigit()
-            if let fix = provider.lastFix {
-                Text("GPS fix \(fix.formatted(.relative(presentation: .named)))")
+        VStack(spacing: 6) {
+            Button(action: onLocation) {
+                Label(title, systemImage: provider.isManual ? "mappin.and.ellipse" : "location.fill")
+                    .font(.subheadline.weight(.medium))
             }
-            if let error = provider.errorMessage {
-                Text(error).foregroundStyle(.red)
+            .buttonStyle(.glass)
+            .accessibilityHint("Change location")
+
+            Text(subtitle)
+            if let message = provider.statusMessage {
+                Text(message)
             }
-            Text("Calculated on-device. Real UV can differ from the estimate.")
+            Button("Estimates only, not medical advice. More in About.", action: onAbout)
+                .buttonStyle(.plain)
+                .padding(.top, 4)
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -332,30 +451,72 @@ private struct Footer: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
     }
+
+    private var title: String {
+        let altitude = "\(Int(location.altitude.rounded())) m"
+        if let name = provider.placeName { return "\(name) · \(altitude)" }
+        return String(format: "%.2f°, %.2f°", location.latitude, location.longitude) + " · \(altitude)"
+    }
+
+    private var subtitle: String {
+        if provider.isManual { return "Chosen place" }
+        if let fix = provider.lastFix { return "Current location, updated \(fix.formatted(.relative(presentation: .named)))" }
+        return "Last known position"
+    }
 }
 
 private struct NoLocationView: View {
     let provider: LocationProvider
+    let onChoosePlace: () -> Void
 
     var body: some View {
         ContentUnavailableView {
-            Label("Location needed", systemImage: "location.slash")
+            Label("Where are you?", systemImage: "location.slash")
         } description: {
-            Text(provider.isDenied
-                 ? "Allow location access in Settings so the sun's position can be calculated. GPS works offline."
-                 : "Waiting for a GPS fix… This works offline and may take a moment outdoors.")
+            Text(description)
         } actions: {
             if provider.isDenied {
-                Button("Open Settings") {
+                Button("Allow Location in Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 }
                 .buttonStyle(.glassProminent)
             } else {
-                Button("Retry") { provider.refresh() }
-                    .buttonStyle(.glass)
+                Button("Try Again") { provider.refresh() }
+                    .buttonStyle(.glassProminent)
             }
+            Button("Choose a Place", action: onChoosePlace)
+                .buttonStyle(.glass)
         }
+    }
+
+    private var description: String {
+        if provider.isDenied {
+            return "The sun's position depends on where you are. Allow location access, or choose a place yourself. GPS works offline."
+        }
+        if let message = provider.statusMessage { return message }
+        return "Waiting for a GPS fix… This works offline and may take a moment outdoors. You can also choose a place."
+    }
+}
+
+// MARK: - Formatting
+
+extension Date {
+    var shortTime: String { formatted(date: .omitted, time: .shortened) }
+}
+
+extension TimeInterval {
+    /// "5 h 20 min"
+    var hoursMinutes: String {
+        Duration.seconds(self).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
+}
+
+extension DailyUVForecast {
+    /// "10:40–16:10" from the first to the last UV ≥ 3 window, nil when UV stays below 3.
+    var protectionRange: String? {
+        guard let first = protectionWindows.first, let last = protectionWindows.last else { return nil }
+        return "\(first.start.shortTime)–\(last.end.shortTime)"
     }
 }

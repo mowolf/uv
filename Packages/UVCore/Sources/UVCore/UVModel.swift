@@ -234,7 +234,7 @@ public enum UVRisk: Int, CaseIterable, Sendable, Comparable {
         switch self {
         case .low: return "No protection needed."
         case .moderate: return "Seek shade around midday. Shirt, sunscreen and hat."
-        case .high: return "Reduce time in the sun between 11 and 15. Sunscreen SPF 30+, hat, sunglasses."
+        case .high: return "Limit time in the midday sun. Sunscreen SPF 30+, hat, sunglasses."
         case .veryHigh: return "Avoid the midday sun. Shade, protective clothing, SPF 50+."
         case .extreme: return "Avoid being outside around midday. Full protection essential."
         }

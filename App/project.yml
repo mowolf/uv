@@ -31,7 +31,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_CFBundleDisplayName: UV Index
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position and altitude are used on-device to calculate the sun's angle and UV index. Nothing leaves your phone."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position and altitude are used on your iPhone to calculate the sun's angle and UV index. Only an approximate area is shared, to download the ozone forecast and look up the place name."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
 

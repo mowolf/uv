@@ -35,5 +35,8 @@ enum UVGradient {
 }
 
 extension Double {
+    /// One decimal, for detail views (chart selection, conditions sheet).
     var uvFormatted: String { String(format: "%.1f", self) }
+    /// Whole number, as the UV index is officially reported (WHO); matches `UVRisk`'s rounding.
+    var uvWhole: String { String(Int(max(0, self).rounded())) }
 }

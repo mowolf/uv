@@ -1,6 +1,8 @@
 # UV Index (iOS, offline-first)
 
 Calculates the UV index on-device from **time/date + GPS position (lat, lon, altitude)**, no network needed.
+When online, the app only shares an approximate area (0.25° grid) to download the ozone forecast and a
+~1 km-rounded position to look up the town name; see [PRIVACY.md](PRIVACY.md).
 
 ```
 Validation/        Accuracy test vs. ARPANSA measurements + CAMS (500 cities), ./run.sh
@@ -28,8 +30,18 @@ cd App && xcodegen && open UVIndex.xcodeproj
   and the UV ≥ 3 time range. The widget takes a coarse location fix itself (`NSWidgetWantsLocation`,
   falls back to the last known position) and computes everything offline; 15-min timeline; after
   sunset it shows tomorrow.
-- Weather inputs (V2) live in a sheet with medium/large detents; the peak UV updates live while
-  dragging the sliders.
+- Hero answers "do I need protection, and when?": whole-number UV now (WHO reporting), risk badge,
+  what it assumes ("Assuming clear sky · Adjust"), the UV ≥ 3 window relative to now and the peak time.
+  After sunset it offers tomorrow's peak.
+- Conditions sheet: presets (Sunny / Partly cloudy / Overcast / Rain) and surroundings; cloud sliders,
+  haze, ozone override and daily dose under *Advanced*. Conditions belong to one calendar day; today's
+  are saved and reset at midnight.
+- Location: GPS (town name via Apple's geocoder when online), or a manual place from a built-in list of
+  500 cities (offline, with elevation), online search, or typed-in coordinates. Works with location
+  access denied.
+- Chart spans daylight ± 1 h; gridlines sit on the rounded-UV category boundaries (2.5 → "3", …).
+- About sheet: disclaimer, privacy summary, data sources. `PrivacyInfo.xcprivacy` is shared by app
+  and widget.
 
 ## How the UV index is calculated
 
@@ -63,9 +75,9 @@ Validated on sunny days against 898 cloud-free days of ARPANSA ground measuremen
 94 % within ±1) and CAMS for 500 cities worldwide (bias +0.9 %, r 0.95): see [Validation/RESULTS.md](Validation/RESULTS.md).
 
 ## Limitations / next steps
-- Ozone is climatological; a later online mode could fetch daily satellite ozone/cloud forecasts.
+- No cloud forecast: conditions are user input; the widget always assumes a clear sky.
 - Cloud factors are empirical averages – broken cumulus can briefly *enhance* UV above clear sky.
-- Uses the device time zone for "today".
+- Uses the device time zone for "today", also for a manually chosen place in another time zone.
 
 ## Install on your iPhone
 

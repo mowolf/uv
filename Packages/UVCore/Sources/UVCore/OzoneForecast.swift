@@ -104,9 +104,19 @@ public enum TEMISOzone {
     /// forecast and the climatology share one reference and blend without a jump.
     public static let msr2Harmonization = 1.013
 
+    /// Coordinates are snapped to a 0.25° grid (≈ 28 km) before they leave the device: total ozone
+    /// varies on scales of hundreds of km, so this costs no accuracy and only shares an approximate area.
+    public static let requestGrid = 0.25
+
     public static func url(for location: GeoLocation) -> URL {
-        URL(string: String(format: "https://www.temis.nl/uvradiation/nrt/uvindex.php?lon=%.4f&lat=%.4f",
-                           location.longitude, location.latitude))!
+        let lat = coarse(location.latitude)
+        let lon = coarse(location.longitude)
+        return URL(string: String(format: "https://www.temis.nl/uvradiation/nrt/uvindex.php?lon=%.2f&lat=%.2f", lon, lat))!
+    }
+
+    static func coarse(_ degrees: Double) -> Double {
+        let snapped = (degrees / requestGrid).rounded() * requestGrid
+        return snapped == 0 ? 0 : snapped // avoid "-0.00"
     }
 
     /// Returns nil when the page doesn't contain the expected table (layout change, error page).

@@ -103,4 +103,11 @@ final class OzoneForecastTests: XCTestCase {
         let data = try JSONEncoder().encode(forecast)
         XCTAssertEqual(try JSONDecoder().decode(OzoneForecast.self, from: data), forecast)
     }
+
+    func testRequestURLOnlySharesApproximateArea() {
+        let url = TEMISOzone.url(for: GeoLocation(latitude: 48.1372, longitude: 11.5756, altitude: 520)).absoluteString
+        XCTAssertTrue(url.hasSuffix("lon=11.50&lat=48.25"), url)
+        let south = TEMISOzone.url(for: GeoLocation(latitude: -33.8688, longitude: -0.05)).absoluteString
+        XCTAssertTrue(south.hasSuffix("lon=0.00&lat=-33.75"), south)
+    }
 }
