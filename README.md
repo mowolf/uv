@@ -101,3 +101,8 @@ macOS runner and uploads it to TestFlight (`.github/workflows/ios.yml`). One-tim
    | `ASC_KEY_P8` | full contents of the `.p8` file, including the BEGIN/END lines |
 4. Re-run the workflow (*Actions → iOS → Run workflow*). After processing (~5–15 min) the build appears
    in App Store Connect → TestFlight. Add yourself as an internal tester and install via the TestFlight app.
+
+CI archives unsigned and signs only during export, with a cloud-managed *Apple Distribution*
+certificate, so runs don't create certificates. If signing ever fails with "maximum number of
+certificates", revoke the unused *Apple Development* certificates (created "via API" by earlier CI
+runs) under *Certificates, IDs & Profiles → Certificates*.
