@@ -7,7 +7,7 @@ struct ContentView: View {
     @State private var sheet: SheetKind?
 
     enum SheetKind: Identifiable {
-        case conditions, location, about
+        case conditions, location, settings
         var id: Self { self }
     }
 
@@ -25,7 +25,7 @@ struct ContentView: View {
                                  onTomorrow: { showTomorrow() })
                             DayCard(forecast: forecast, now: store.isToday ? store.now : nil, isToday: store.isToday)
                             Footer(provider: store.locationProvider, location: forecast.location,
-                                   onLocation: { sheet = .location }, onAbout: { sheet = .about })
+                                   onLocation: { sheet = .location }, onAbout: { sheet = .settings })
                         }
                         .padding(.horizontal, 20)
                         .padding(.bottom, 24)
@@ -74,11 +74,11 @@ struct ContentView: View {
                     .disabled(store.forecast == nil)
 
                     Button {
-                        sheet = .about
+                        sheet = .settings
                     } label: {
-                        Image(systemName: "info.circle")
+                        Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("About")
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(item: $sheet) { kind in
@@ -87,8 +87,8 @@ struct ContentView: View {
                     ConditionsSheet().presentationDetents([.medium, .large])
                 case .location:
                     LocationSheet()
-                case .about:
-                    AboutSheet()
+                case .settings:
+                    SettingsSheet()
                 }
             }
         }
@@ -102,6 +102,20 @@ struct ContentView: View {
             }
         }
         .task(id: store.location) { await store.refreshOzone() }
+        // Re-plan UV alerts whenever something they depend on changes (cheap: 7 days on-device).
+        .task(id: AlertInputs(location: store.location, place: store.locationProvider.placeName,
+                              weather: store.todayWeather, ozoneFetched: store.ozoneForecast?.fetchedAt,
+                              day: ForecastStore.key(for: store.now))) {
+            await store.rescheduleAlerts()
+        }
+    }
+
+    private struct AlertInputs: Equatable {
+        let location: GeoLocation?
+        let place: String?
+        let weather: WeatherConditions
+        let ozoneFetched: Date?
+        let day: String
     }
 
     private var heroRisk: UVRisk? {
@@ -484,7 +498,7 @@ private struct Footer: View {
             if let message = provider.statusMessage {
                 Text(message)
             }
-            Button("Estimates only, not medical advice. More in About.", action: onAbout)
+            Button("Estimates only, not medical advice. More in Settings › About.", action: onAbout)
                 .buttonStyle(.plain)
                 .padding(.top, 2)
         }

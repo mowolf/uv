@@ -258,8 +258,7 @@ private struct MiniChart: View {
             ForEach(samples) { p in
                 AreaMark(x: .value("Time", p.date), y: .value("UV", p.uvIndex))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(UVGradient.forPeak(forecast.peak.uvIndex))
-                    .opacity(0.35)
+                    .foregroundStyle(UVGradient.areaForPeak(forecast.peak.uvIndex))
                 LineMark(x: .value("Time", p.date), y: .value("UV", p.uvIndex))
                     .interpolationMethod(.monotone)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))

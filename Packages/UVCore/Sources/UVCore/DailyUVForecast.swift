@@ -82,20 +82,7 @@ public struct DailyUVForecast: Sendable {
             if down { sunset = l }
         }
 
-        // Windows with UV ≥ 3 (threshold crossing linearly interpolated between samples).
-        let threshold = 2.5 // rounds to 3
-        var windows: [DateInterval] = []
-        var openStart: Date?
-        for (i, s) in samples.enumerated() {
-            let above = s.uvIndex >= threshold
-            if above, openStart == nil {
-                openStart = i == 0 ? s.date : interpolate(samples[i - 1], s, threshold)
-            } else if !above, let os = openStart {
-                windows.append(DateInterval(start: os, end: interpolate(samples[i - 1], s, threshold)))
-                openStart = nil
-            }
-        }
-        if let os = openStart { windows.append(DateInterval(start: os, end: samples.last!.date)) }
+        let windows = intervals(in: samples, atLeast: 2.5) // UV ≥ 3 once rounded
 
         // Daily dose: 1 UVI = 25 mW/m² erythemal irradiance. Trapezoidal integration.
         var joules = 0.0
@@ -117,6 +104,38 @@ public struct DailyUVForecast: Sendable {
     /// UV estimate for an arbitrary instant with the same location/weather.
     public func estimate(at date: Date, model: ClearSkyUVModel = .init()) -> UVEstimate {
         UVCalculator(model: model, weather: weather, ozoneForecast: ozoneForecast).estimate(at: date, location: location)
+    }
+
+    /// Time spans where the (whole-number) UV index is at least `level`, e.g. 6 for "High".
+    /// Uses the same rounding as `UVRisk`: UV 6 starts at 5.5.
+    public func intervals(whereUVIndexReaches level: Int) -> [DateInterval] {
+        Self.intervals(in: samples, atLeast: Double(level) - 0.5)
+    }
+
+    /// UV index at `date`, linearly interpolated between samples (nil outside the day).
+    public func uvIndex(at date: Date) -> Double? {
+        guard let i = samples.firstIndex(where: { $0.date >= date }) else { return nil }
+        if i == 0 { return samples[0].date == date ? samples[0].uvIndex : nil }
+        let a = samples[i - 1], b = samples[i]
+        let f = date.timeIntervalSince(a.date) / b.date.timeIntervalSince(a.date)
+        return a.uvIndex + f * (b.uvIndex - a.uvIndex)
+    }
+
+    /// Spans with UV ≥ `threshold`; crossings linearly interpolated between samples.
+    static func intervals(in samples: [Sample], atLeast threshold: Double) -> [DateInterval] {
+        var windows: [DateInterval] = []
+        var openStart: Date?
+        for (i, s) in samples.enumerated() {
+            let above = s.uvIndex >= threshold
+            if above, openStart == nil {
+                openStart = i == 0 ? s.date : interpolate(samples[i - 1], s, threshold)
+            } else if !above, let os = openStart {
+                windows.append(DateInterval(start: os, end: interpolate(samples[i - 1], s, threshold)))
+                openStart = nil
+            }
+        }
+        if let os = openStart, let last = samples.last { windows.append(DateInterval(start: os, end: last.date)) }
+        return windows
     }
 
     private static func interpolate(_ a: Sample, _ b: Sample, _ value: Double) -> Date {

@@ -2,23 +2,21 @@ import Charts
 import SwiftUI
 import UVCore
 
-/// Daily UV index curve. Coloured area = UV with current weather inputs,
-/// dashed line = clear-sky reference (only shown when weather reduces/enhances UV).
+/// Daily UV index curve. Coloured curve = UV with the current conditions (colour = UV level at that
+/// height), fading area below it; dashed line = clear-sky reference when conditions reduce/enhance UV.
+/// Shows the current value at "now" and, while dragging, the value under the finger.
 struct UVDayChart: View {
     let forecast: DailyUVForecast
     let now: Date?
 
     @State private var selection: Date?
 
-    private var yMax: Double { max(8, (max(forecast.peak.uvIndex, forecast.peak.clearSkyUVIndex) + 1).rounded(.up)) }
-
-    /// UV indices are reported rounded, so "UV 3" starts at 2.5: gridlines sit on the category
-    /// boundaries of the rounded value and are labelled with the whole number.
+    /// UV indices are reported rounded, so "UV 3" (protection) starts at 2.5.
     private static let threshold = 2.5
-    private static let gridlines: [(value: Double, label: String)] = [(0, "0"), (2.5, "3"), (5.5, "6"), (7.5, "8"), (10.5, "11")]
 
-    private static func gridLabel(_ value: Double?) -> String {
-        gridlines.first { $0.value == value }?.label ?? ""
+    private var yMax: Double {
+        let top = max(forecast.peak.uvIndex, forecast.peak.clearSkyUVIndex)
+        return max(8, (top + 1.5).rounded(.up))
     }
 
     /// Daylight plus an hour either side, so the curve uses the full width (whole day in polar regions).
@@ -38,7 +36,13 @@ struct UVDayChart: View {
         return samples.min { abs($0.date.timeIntervalSince(selection)) < abs($1.date.timeIntervalSince(selection)) }
     }
 
-    /// Times where the UV index rises above / falls below 3 (window edges that aren't midnight).
+    /// Current time and UV, when "now" is inside the shown range.
+    private var nowPoint: (date: Date, uv: Double)? {
+        guard let now, domain.contains(now), let uv = forecast.uvIndex(at: now) else { return nil }
+        return (now, uv)
+    }
+
+    /// Times where the UV index reaches / drops below 3 (window edges inside the shown range).
     private var crossings: [Crossing] {
         forecast.protectionWindows.flatMap { w -> [Crossing] in
             var c: [Crossing] = []
@@ -48,23 +52,30 @@ struct UVDayChart: View {
         }
     }
 
+    private var hourStride: Int {
+        domain.upperBound.timeIntervalSince(domain.lowerBound) > 13 * 3600 ? 3 : 2
+    }
+
     var body: some View {
+        let peak = forecast.peak.uvIndex
+        // The "now" label replaces the peak label when both would sit at the top together.
+        let nowNearPeak = nowPoint.map { abs($0.date.timeIntervalSince(forecast.solarNoon)) < 75 * 60 } ?? false
+
         Chart {
             ForEach(forecast.protectionWindows, id: \.start) { w in
                 RectangleMark(xStart: .value("Start", max(w.start, domain.lowerBound)),
                               xEnd: .value("End", min(w.end, domain.upperBound)))
-                    .foregroundStyle(UVRisk.moderate.color.opacity(0.16))
+                    .foregroundStyle(UVRisk.moderate.color.opacity(0.09))
             }
 
             ForEach(samples) { s in
                 AreaMark(x: .value("Time", s.date), y: .value("UV", s.uvIndex))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(UVGradient.forPeak(forecast.peak.uvIndex))
-                    .opacity(0.35)
+                    .foregroundStyle(UVGradient.areaForPeak(peak))
                 LineMark(x: .value("Time", s.date), y: .value("UV", s.uvIndex), series: .value("Series", "UV"))
                     .interpolationMethod(.monotone)
-                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .foregroundStyle(UVGradient.forPeak(forecast.peak.uvIndex))
+                    .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(UVGradient.forPeak(peak))
             }
 
             if !forecast.weather.isClearSky {
@@ -77,76 +88,78 @@ struct UVDayChart: View {
             }
 
             // UV 3 threshold and the moments the curve crosses it.
-            if forecast.peak.uvIndex >= Self.threshold - 0.5 {
+            if peak >= Self.threshold - 0.5 {
                 RuleMark(y: .value("Protection threshold", Self.threshold))
-                    .foregroundStyle(UVRisk.moderate.color.opacity(0.8))
+                    .foregroundStyle(UVRisk.moderate.color.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             ForEach(crossings) { c in
-                RuleMark(x: .value("Crossing", c.date), yStart: .value("UV", 0), yEnd: .value("UV", Self.threshold))
-                    .foregroundStyle(UVRisk.moderate.color.opacity(0.8))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 PointMark(x: .value("Crossing", c.date), y: .value("UV", Self.threshold))
-                    .symbolSize(40)
+                    .symbolSize(36)
                     .foregroundStyle(UVRisk.moderate.color)
                     .annotation(position: c.rising ? .topLeading : .topTrailing, spacing: 2) {
                         if selection == nil { CrossingLabel(crossing: c) }
                     }
             }
 
-            if forecast.peak.uvIndex > 0.05 {
-                PointMark(x: .value("Time", forecast.solarNoon), y: .value("UV", forecast.peak.uvIndex))
-                    .symbolSize(50)
-                    .foregroundStyle(forecast.peak.risk.color)
-                    .annotation(position: .top, spacing: 4) {
-                        Text(forecast.peak.uvIndex.uvWhole)
-                            .font(.caption.bold())
+            if peak > 0.05, selection == nil, !nowNearPeak {
+                PointMark(x: .value("Time", forecast.solarNoon), y: .value("UV", peak))
+                    .symbolSize(0)
+                    .annotation(position: .top, spacing: 6) {
+                        Text("Peak \(peak.uvWhole)")
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
             }
 
-            if let now, selection == nil, domain.contains(now) {
-                RuleMark(x: .value("Now", now))
-                    .foregroundStyle(Color.primary.opacity(0.5))
+            if let p = nowPoint {
+                RuleMark(x: .value("Now", p.date))
+                    .foregroundStyle(Color.primary.opacity(selection == nil ? 0.35 : 0.15))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    .annotation(position: .top, alignment: .center) {
-                        // Hidden near midday, where it would collide with the peak label.
-                        if abs(now.timeIntervalSince(forecast.solarNoon)) > 3600 || forecast.peak.uvIndex < yMax * 0.6 {
-                            Text("Now").font(.caption2).foregroundStyle(.secondary)
+                PointMark(x: .value("Now", p.date), y: .value("UV", p.uv))
+                    .symbol { Dot(color: UVRisk(uvIndex: p.uv).color, size: 13) }
+                    .annotation(position: .top, spacing: 6, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        if selection == nil {
+                            VStack(spacing: 0) {
+                                Text("Now").font(.caption2).foregroundStyle(.secondary)
+                                Text(p.uv.uvWhole).font(.subheadline.weight(.bold)).monospacedDigit()
+                            }
                         }
                     }
             }
 
             if let s = selectedSample {
                 RuleMark(x: .value("Selected", s.date))
-                    .foregroundStyle(Color.primary.opacity(0.3))
+                    .foregroundStyle(Color.primary.opacity(0.4))
                     .annotation(position: .top, spacing: 0,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         SelectionLabel(sample: s, showClearSky: !forecast.weather.isClearSky)
                     }
                 PointMark(x: .value("Selected", s.date), y: .value("UV", s.uvIndex))
-                    .foregroundStyle(UVRisk(uvIndex: s.uvIndex).color)
+                    .symbol { Dot(color: UVRisk(uvIndex: s.uvIndex).color, size: 15) }
             }
         }
         .chartXScale(domain: domain)
         .chartYScale(domain: 0...yMax)
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: domain.upperBound.timeIntervalSince(domain.lowerBound) > 13 * 3600 ? 3 : 2)) { _ in
-                AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour())
+            AxisMarks(values: .stride(by: .hour, count: hourStride)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                AxisTick(length: 4, stroke: StrokeStyle(lineWidth: 0.5))
+                // "8" / "8 AM" instead of "08".
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)))
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: Self.gridlines.map { $0.value }.filter { $0 <= yMax }) { value in
-                AxisGridLine()
-                AxisValueLabel {
-                    Text(Self.gridLabel(value.as(Double.self)))
-                }
+            AxisMarks(position: .trailing, values: .stride(by: 2)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                AxisValueLabel()
             }
         }
         .chartXSelection(value: $selection)
-        .frame(height: 220)
-        .accessibilityLabel("UV index over the day, peak \(forecast.peak.uvIndex.uvWhole) at \(forecast.solarNoon.formatted(date: .omitted, time: .shortened))")
+        // A light tick each time the finger moves into another (whole-number) UV level.
+        .sensoryFeedback(.selection, trigger: selectedSample.map { Int($0.uvIndex.rounded()) })
+        .frame(height: 230)
+        .accessibilityLabel("UV index over the day, peak \(peak.uvWhole) at \(forecast.solarNoon.formatted(date: .omitted, time: .shortened))")
     }
 }
 
@@ -156,18 +169,32 @@ struct Crossing: Identifiable {
     var id: Date { date }
 }
 
+/// Point on the curve: coloured by UV level, with a ring so it stands out from the line.
+private struct Dot: View {
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+            .shadow(color: .black.opacity(0.25), radius: 2)
+    }
+}
+
 private struct CrossingLabel: View {
     let crossing: Crossing
 
     var body: some View {
         HStack(spacing: 2) {
             Image(systemName: crossing.rising ? "arrow.up.right" : "arrow.down.right")
-            Text(crossing.date, format: .dateTime.hour().minute())
+            Text(crossing.date, format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
         }
         .font(.caption2.weight(.semibold))
         .monospacedDigit()
         .foregroundStyle(.secondary)
-        .accessibilityLabel("UV \(crossing.rising ? "rises above" : "falls below") 3 at \(crossing.date.formatted(date: .omitted, time: .shortened))")
+        .accessibilityLabel("UV \(crossing.rising ? "reaches" : "drops below") 3 at \(crossing.date.formatted(date: .omitted, time: .shortened))")
     }
 }
 
@@ -176,19 +203,28 @@ private struct SelectionLabel: View {
     let showClearSky: Bool
 
     var body: some View {
+        let risk = UVRisk(uvIndex: sample.uvIndex)
         VStack(spacing: 2) {
-            Text(sample.date, format: .dateTime.hour().minute())
+            Text(sample.date, format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
                 .font(.caption2).foregroundStyle(.secondary)
-            Text("UV \(sample.uvIndex.uvFormatted)")
-                .font(.caption.bold())
-            if showClearSky {
-                Text("clear \(sample.clearSkyUVIndex.uvFormatted)")
-                    .font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Circle().fill(risk.color).frame(width: 7, height: 7)
+                Text("UV \(sample.uvIndex.uvWhole) · \(risk.title)")
             }
-            Text("sun \(Int(sample.solarElevation.rounded()))°")
+            .font(.caption.bold())
+            Text(detail)
                 .font(.caption2).foregroundStyle(.secondary)
         }
-        .padding(6)
+        .monospacedDigit()
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
+    }
+
+    private var detail: String {
+        var parts = ["\(sample.uvIndex.uvFormatted)"]
+        if showClearSky { parts.append("clear sky \(sample.clearSkyUVIndex.uvFormatted)") }
+        parts.append("sun \(Int(sample.solarElevation.rounded()))°")
+        return parts.joined(separator: " · ")
     }
 }

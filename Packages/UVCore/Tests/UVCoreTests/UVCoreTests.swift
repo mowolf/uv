@@ -202,3 +202,40 @@ func assertTime(_ actual: Date?, _ expected: Date, tolerance: TimeInterval, file
     XCTAssertEqual(actual.timeIntervalSince(expected), 0, accuracy: tolerance,
                    "got \(actual), expected \(expected)", file: file, line: line)
 }
+
+final class AlertIntervalTests: XCTestCase {
+    private let sydney = GeoLocation(latitude: -33.87, longitude: 151.21, altitude: 20)
+    private var utcPlus10: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: 10 * 3600)!
+        return c
+    }
+
+    func testLevelThreeMatchesProtectionWindows() {
+        let day = utcPlus10.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12))!
+        let f = DailyUVForecast.compute(for: day, location: sydney, calendar: utcPlus10)
+        XCTAssertEqual(f.intervals(whereUVIndexReaches: 3), f.protectionWindows)
+    }
+
+    func testHigherLevelsAreNestedAndShorter() {
+        let day = utcPlus10.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12))!
+        let f = DailyUVForecast.compute(for: day, location: sydney, calendar: utcPlus10)
+        let three = f.intervals(whereUVIndexReaches: 3), eight = f.intervals(whereUVIndexReaches: 8)
+        XCTAssertEqual(three.count, 1)
+        XCTAssertEqual(eight.count, 1)
+        XCTAssertLessThan(three[0].start, eight[0].start)
+        XCTAssertGreaterThan(three[0].end, eight[0].end)
+        // At the crossing the interpolated UV is the rounding boundary (7.5 → "8").
+        XCTAssertEqual(f.uvIndex(at: eight[0].start)!, 7.5, accuracy: 0.01)
+        XCTAssertTrue(f.intervals(whereUVIndexReaches: 20).isEmpty)
+    }
+
+    func testUVIndexInterpolation() {
+        let day = utcPlus10.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12))!
+        let f = DailyUVForecast.compute(for: day, location: sydney, calendar: utcPlus10)
+        let a = f.samples[100], b = f.samples[101]
+        let mid = a.date.addingTimeInterval(b.date.timeIntervalSince(a.date) / 2)
+        XCTAssertEqual(f.uvIndex(at: mid)!, (a.uvIndex + b.uvIndex) / 2, accuracy: 1e-9)
+        XCTAssertNil(f.uvIndex(at: f.dayStart.addingTimeInterval(-60)))
+    }
+}

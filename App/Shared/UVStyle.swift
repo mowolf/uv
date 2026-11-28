@@ -58,22 +58,40 @@ struct BrandBackground: View {
 }
 
 enum UVGradient {
-    /// Vertical gradient for a mark whose bounding box spans 0…`peak` UV, so each height
-    /// gets the colour of its absolute UV category.
-    static func forPeak(_ peak: Double) -> LinearGradient {
-        let top = max(peak, 0.1)
-        var stops: [Gradient.Stop] = []
-        for risk in UVRisk.allCases {
-            // Soft 0.5-wide blend just below each category boundary.
-            let start = max(0, risk.lowerBound - 0.5)
-            guard start < top else { break }
-            if risk != .low {
-                stops.append(.init(color: UVRisk(rawValue: risk.rawValue - 1)!.color, location: start / top))
-            }
-            stops.append(.init(color: risk.color, location: min(risk.lowerBound, top) / top))
+    /// Colour anchors at the middle of each WHO band, so the curve blends smoothly
+    /// (the same placement as the app icon's gauge).
+    private static let anchors: [(uv: Double, color: Color)] = [
+        (0, UVRisk.low.color), (1.5, UVRisk.low.color), (4, UVRisk.moderate.color),
+        (6.5, UVRisk.high.color), (9, UVRisk.veryHigh.color), (11.5, UVRisk.extreme.color),
+    ]
+
+    /// Scale colour at a UV value (interpolated between the anchors).
+    static func color(at uv: Double) -> Color {
+        guard let upper = anchors.firstIndex(where: { $0.uv >= uv }) else { return anchors.last!.color }
+        guard upper > 0 else { return anchors[0].color }
+        let a = anchors[upper - 1], b = anchors[upper]
+        return a.color.mix(with: b.color, by: (uv - a.uv) / (b.uv - a.uv))
+    }
+
+    private static func stops(top: Double, opacity: (Double) -> Double) -> [Gradient.Stop] {
+        let top = max(top, 0.1)
+        var stops = anchors.filter { $0.uv < top }.map { a -> Gradient.Stop in
+            let location = a.uv / top
+            return .init(color: a.color.opacity(opacity(location)), location: location)
         }
-        stops.append(.init(color: UVRisk(uvIndex: peak).color, location: 1))
-        return LinearGradient(gradient: Gradient(stops: stops), startPoint: .bottom, endPoint: .top)
+        stops.append(.init(color: color(at: top).opacity(opacity(1)), location: 1))
+        return stops
+    }
+
+    /// Vertical gradient for a mark whose bounding box spans 0…`peak` UV, so each height
+    /// gets the colour of its UV level.
+    static func forPeak(_ peak: Double) -> LinearGradient {
+        LinearGradient(stops: stops(top: peak) { _ in 1 }, startPoint: .bottom, endPoint: .top)
+    }
+
+    /// Fill below the curve: the same colours, fading out towards the bottom.
+    static func areaForPeak(_ peak: Double) -> LinearGradient {
+        LinearGradient(stops: stops(top: peak) { 0.04 + 0.4 * $0 }, startPoint: .bottom, endPoint: .top)
     }
 }
 
