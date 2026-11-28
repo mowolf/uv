@@ -76,7 +76,8 @@ struct ContentView: View {
                     Button {
                         sheet = .settings
                     } label: {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 15, weight: .semibold))
                     }
                     .accessibilityLabel("Settings")
                 }
