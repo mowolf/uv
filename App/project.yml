@@ -30,6 +30,9 @@ targets:
       properties:
         UILaunchScreen:
           UIColorName: LaunchBackground
+        # Daily morning refresh of the UV alerts (BGAppRefreshTask).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.moritzwolf.uvindex.alerts-refresh]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.uvindex

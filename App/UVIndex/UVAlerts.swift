@@ -1,11 +1,13 @@
+import BackgroundTasks
 import Foundation
 import UserNotifications
 import UVCore
 
 /// Local notifications when the UV index reaches a chosen level and when it drops below it again.
-/// Everything is calculated on-device from the forecast; the next 7 days are scheduled ahead
-/// (re-planned whenever the app is opened or the position, conditions or settings change), so the
-/// alerts also arrive when the app hasn't been opened for a while.
+/// Everything is calculated on-device from the forecast. The next 14 days are scheduled ahead and
+/// re-planned whenever the app is opened or the position, conditions or settings change, and every
+/// morning by a background refresh (see `backgroundRefresh`), so alerts keep coming and follow the
+/// user's position without opening the app.
 enum UVAlerts {
     enum Key {
         static let enabled = "alerts.enabled"
@@ -17,7 +19,7 @@ enum UVAlerts {
     static let defaultLevel = 3
     static let levels = Array(1...11)
     private static let idPrefix = "uv-alert-"
-    private static let daysAhead = 7
+    private static let daysAhead = 14 // ≤ 28 notifications, iOS keeps up to 64
 
     struct Settings {
         var enabled: Bool
@@ -105,6 +107,38 @@ enum UVAlerts {
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: "\(idPrefix)\(i)", content: content, trigger: trigger))
         }
+    }
+}
+
+// MARK: - Daily background refresh
+
+extension UVAlerts {
+    static let refreshTaskID = "com.moritzwolf.uvindex.alerts-refresh"
+
+    /// Asks iOS to wake the app early each morning (UV is still low then). iOS picks the actual time,
+    /// not before `earliestBeginDate`, depending on usage, battery and Background App Refresh.
+    static func scheduleDailyRefresh(now: Date = .now) {
+        guard Settings.current.enabled else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTaskID)
+            return
+        }
+        let calendar = Calendar.current
+        guard var next = calendar.date(bySettingHour: 6, minute: 30, second: 0, of: now) else { return }
+        if next <= now, let tomorrow = calendar.date(byAdding: .day, value: 1, to: next) { next = tomorrow }
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskID)
+        request.earliestBeginDate = next
+        try? BGTaskScheduler.shared.submit(request) // replaces an earlier request with the same id
+    }
+
+    /// Background run: newest position (manual place, else the system's last known position), fresh
+    /// ozone when online, today's saved conditions → re-plan the alerts, then book tomorrow's run.
+    static func backgroundRefresh() async {
+        scheduleDailyRefresh()
+        guard Settings.current.enabled,
+              let location = await MainActor.run(body: { LocationProvider.bestStoredLocation() }) else { return }
+        let ozone = await OzoneUpdater.refreshIfNeeded(for: location, timeout: 10)
+        await reschedule(location: location, placeName: LocationProvider.storedPlaceName(),
+                         todayWeather: ForecastStore.savedTodayConditions(), ozone: ozone)
     }
 }
 

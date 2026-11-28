@@ -99,6 +99,8 @@ struct ContentView: View {
             if phase == .active {
                 store.becameActive()
                 Task { await store.refreshOzone() }
+            } else if phase == .background {
+                UVAlerts.scheduleDailyRefresh()
             }
         }
         .task(id: store.location) { await store.refreshOzone() }

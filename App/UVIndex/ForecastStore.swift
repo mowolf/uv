@@ -127,10 +127,16 @@ final class ForecastStore {
     }
 
     private func loadTodayConditions() {
-        guard let data = UserDefaults.standard.data(forKey: Self.conditionsKey),
+        let saved = Self.savedTodayConditions(now: now)
+        if !saved.isClearSky { conditions[Self.key(for: now)] = saved }
+    }
+
+    /// Today's saved conditions (clear sky if none or saved on another day); also used in the background.
+    static func savedTodayConditions(now: Date = .now) -> WeatherConditions {
+        guard let data = UserDefaults.standard.data(forKey: conditionsKey),
               let saved = try? JSONDecoder().decode(SavedConditions.self, from: data),
-              saved.day == Self.key(for: now) else { return }
-        conditions[saved.day] = saved.weather
+              saved.day == key(for: now) else { return .clearSky }
+        return saved.weather
     }
 
     private func saveTodayConditions() {

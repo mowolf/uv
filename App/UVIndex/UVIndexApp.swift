@@ -16,5 +16,9 @@ struct UVIndexApp: App {
             ContentView()
                 .environment(store)
         }
+        // Daily morning run that re-plans the UV alerts (see UVAlerts.backgroundRefresh).
+        .backgroundTask(.appRefresh(UVAlerts.refreshTaskID)) {
+            await UVAlerts.backgroundRefresh()
+        }
     }
 }

@@ -52,9 +52,11 @@ cd App && xcodegen && open UVIndex.xcodeproj
   (haptic tick per UV level). Hours without leading zeros, UV scale on the right, curve and fill in
   a smooth WHO-colour gradient (fill fades out downwards).
 - Settings (gear): UV alerts – local notifications when the UV index reaches a chosen level (1–11)
-  and/or drops below it again. Planned on-device for the next 7 days (today with today's conditions,
-  later days clear sky) and re-planned on every app start and when position, conditions, ozone or
-  settings change; Settings lists the next alerts. About moved into Settings.
+  and/or drops below it again. Planned on-device for the next 14 days (today with today's conditions,
+  later days clear sky) and re-planned on every app start, when position, conditions, ozone or
+  settings change, and every morning by a `BGAppRefreshTask` (earliest 06:30; iOS picks the time)
+  that uses the system's last known position (or the manual place) and refreshes ozone when online.
+  Settings lists the next alerts. About moved into Settings.
 - About: disclaimer, privacy summary, data sources. `PrivacyInfo.xcprivacy` is shared by app
   and widget.
 

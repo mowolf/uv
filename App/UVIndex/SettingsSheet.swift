@@ -31,7 +31,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Planned on your iPhone from the forecast for the next 7 days. Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
+                    Text("Planned on your iPhone for the next 14 days and updated every morning in the background with your latest position (needs Background App Refresh; iOS picks the exact time). Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
                 }
 
                 if permissionDenied {
@@ -84,6 +84,7 @@ struct SettingsSheet: View {
                     }
                     permissionDenied = await UVAlerts.isDenied()
                     await store.rescheduleAlerts()
+                    UVAlerts.scheduleDailyRefresh()
                 }
             }
             .onChange(of: level) { Task { await store.rescheduleAlerts() } }

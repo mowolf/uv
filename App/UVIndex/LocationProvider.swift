@@ -31,8 +31,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         gpsLocation = SharedLocation.load()
         gpsPlaceName = UserDefaults.standard.string(forKey: Self.placeNameKey)
-        manualPlace = UserDefaults.standard.data(forKey: Self.manualKey)
-            .flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
+        manualPlace = Self.storedManualPlace()
     }
 
     var location: GeoLocation? { manualPlace?.location ?? gpsLocation }
@@ -68,6 +67,32 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         manualPlace = nil
         UserDefaults.standard.removeObject(forKey: Self.manualKey)
         refresh()
+    }
+
+    // MARK: Background use (no UI, no new GPS request)
+
+    /// Best position without asking for a new fix: the manual place, else the system's last known
+    /// position (kept fresh by iOS), else the app's cached one.
+    static func bestStoredLocation() -> GeoLocation? {
+        if let place = storedManualPlace() { return place.location }
+        let cached = SharedLocation.load()
+        guard let fix = CLLocationManager().location, fix.horizontalAccuracy >= 0 else { return cached }
+        let geo = GeoLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
+                              altitude: fix.verticalAccuracy >= 0 ? fix.altitude : (cached?.altitude ?? 0))
+        if let cached, CLLocation(latitude: cached.latitude, longitude: cached.longitude)
+            .distance(from: CLLocation(latitude: geo.latitude, longitude: geo.longitude)) > 2000 {
+            UserDefaults.standard.removeObject(forKey: placeNameKey) // name belongs to the old place
+        }
+        SharedLocation.save(geo)
+        return geo
+    }
+
+    static func storedPlaceName() -> String? {
+        storedManualPlace()?.name ?? UserDefaults.standard.string(forKey: placeNameKey)
+    }
+
+    private static func storedManualPlace() -> Place? {
+        UserDefaults.standard.data(forKey: manualKey).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
     }
 
     // MARK: CLLocationManagerDelegate
