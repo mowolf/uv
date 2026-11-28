@@ -156,21 +156,33 @@ struct UVWidgetView: View {
     }
 }
 
-/// Plain dark navy (no colour wash, so the gauge and curve colours stay clean) with the current
-/// UV level as a coloured border following the widget's corner shape. In tinted / clear home-screen
-/// modes the system replaces the background with its own glass, and the border goes with it.
+/// "Smoked glass" with a rim in the current UV level's colour: dark blue-grey base, a diagonal glass
+/// sheen and a thin inner highlight edge. (Widgets can't blur the wallpaper in the default style; in
+/// the tinted / clear home-screen styles the system replaces this background with real glass.)
 private struct WidgetBackground: View {
     let risk: UVRisk?
 
     var body: some View {
-        LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.32), .brandNavy],
-                       startPoint: .top, endPoint: .bottom)
-            .overlay {
-                if let risk {
-                    ContainerRelativeShape()
-                        .strokeBorder(risk.color, lineWidth: 3.5)
-                }
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.16, green: 0.20, blue: 0.31),
+                                    Color(red: 0.08, green: 0.11, blue: 0.20)],
+                           startPoint: .top, endPoint: .bottom)
+            // Glass sheen: light catching the top-left edge, a faint reflection bottom-right.
+            LinearGradient(stops: [
+                .init(color: .white.opacity(0.16), location: 0),
+                .init(color: .white.opacity(0.0), location: 0.42),
+                .init(color: .white.opacity(0.0), location: 0.75),
+                .init(color: .white.opacity(0.06), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let risk {
+                ContainerRelativeShape()
+                    .strokeBorder(risk.color.opacity(0.95), lineWidth: 2.5)
             }
+            // Inner highlight just inside the rim, like the edge of a glass pane.
+            ContainerRelativeShape()
+                .inset(by: 2.5)
+                .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+        }
     }
 }
 
