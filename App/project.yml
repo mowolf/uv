@@ -23,16 +23,23 @@ targets:
       - target: UVWidget
         embed: true
     scheme: {}
+    info:
+      # Merged with the generated Info.plist (GENERATE_INFOPLIST_FILE): launch screen in the app's
+      # background colour instead of a white flash.
+      path: UVIndex/Info.plist
+      properties:
+        UILaunchScreen:
+          UIColorName: LaunchBackground
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.uvindex
         TARGETED_DEVICE_FAMILY: "1"  # iPhone only (target level: XcodeGen presets override project level)
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_CFBundleDisplayName: UV Index
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position and altitude are used on your iPhone to calculate the sun's angle and UV index. Only an approximate area is shared, to download the ozone forecast and look up the place name."
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
 
   UVWidget:

@@ -14,6 +14,49 @@ extension UVRisk {
     }
 }
 
+// MARK: - Brand (from the app icon)
+
+extension Color {
+    /// Night-sky navy of the app icon (#0F1B3A → #25407D).
+    static let brandNavy = Color(red: 0.059, green: 0.106, blue: 0.227)
+    static let brandNavyLight = Color(red: 0.145, green: 0.251, blue: 0.490)
+    /// Sun yellow of the icon's gauge marker.
+    static let brandSun = Color(red: 1.0, green: 0.702, blue: 0.0)
+
+    /// Main text on the brand background: navy in light mode, white in dark mode.
+    static let brandInk = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? .white : UIColor(red: 0.059, green: 0.106, blue: 0.227, alpha: 1) })
+
+    /// Label colour on prominent (accent-filled) buttons: the dark-mode accent is a light amber,
+    /// so it needs navy text; the light-mode accent is a deep blue, so white.
+    static let onAccent = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.059, green: 0.106, blue: 0.227, alpha: 1) : .white })
+}
+
+/// App and widget background: the icon's navy night sky in dark mode, a pale sky in light mode
+/// (stays readable in bright sunlight), with a glow in the current UV risk colour at the top.
+struct BrandBackground: View {
+    let risk: UVRisk?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        ZStack {
+            LinearGradient(colors: dark
+                           ? [.brandNavy, .brandNavyLight]
+                           : [Color(red: 0.91, green: 0.93, blue: 0.97), Color(red: 0.97, green: 0.98, blue: 0.99)],
+                           startPoint: .top, endPoint: .bottom)
+            if let risk {
+                LinearGradient(stops: [
+                    .init(color: risk.color.opacity(dark ? 0.42 : 0.5), location: 0),
+                    .init(color: risk.color.opacity(dark ? 0.12 : 0.16), location: 0.4),
+                    .init(color: .clear, location: 0.75),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        }
+    }
+}
+
 enum UVGradient {
     /// Vertical gradient for a mark whose bounding box spans 0…`peak` UV, so each height
     /// gets the colour of its absolute UV category.

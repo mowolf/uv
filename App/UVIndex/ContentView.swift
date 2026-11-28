@@ -43,7 +43,11 @@ struct ContentView: View {
                     NoLocationView(provider: store.locationProvider, onChoosePlace: { sheet = .location })
                 }
             }
-            .background { SkyBackground(risk: heroRisk) }
+            .background {
+                BrandBackground(risk: heroRisk)
+                    .ignoresSafeArea()
+                    .animation(.easeInOut(duration: 0.6), value: heroRisk)
+            }
             .navigationTitle("UV Index")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title) // the hero shows the value; a title would overlap it when scrolling
@@ -111,26 +115,6 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Background
-
-private struct SkyBackground: View {
-    let risk: UVRisk?
-
-    var body: some View {
-        let tint = risk?.color ?? .blue
-        LinearGradient(
-            stops: [
-                .init(color: tint.opacity(0.55), location: 0),
-                .init(color: tint.opacity(0.18), location: 0.45),
-                .init(color: Color(.systemBackground), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.6), value: risk)
-    }
-}
-
 // MARK: - Hero
 
 private struct Hero: View {
@@ -157,6 +141,7 @@ private struct Hero: View {
                 Text(value.uvWhole)
                     .font(.system(size: min(valueSize, 140), weight: .semibold, design: .rounded))
                     .monospacedDigit()
+                    .foregroundStyle(Color.brandInk)
                     .contentTransition(.numericText(value: value.rounded()))
                     .animation(.snappy, value: value.rounded())
                     .accessibilityLabel("UV index \(value.uvWhole)")
@@ -399,6 +384,7 @@ private struct DayBar: View {
                 if !Calendar.current.isDateInToday(day) {
                     Button("Today") { withAnimation(.snappy) { day = .now } }
                         .buttonStyle(.glassProminent)
+                        .foregroundStyle(Color.onAccent)
                         .glassEffectID("today", in: glass)
                 }
 
@@ -482,9 +468,11 @@ private struct NoLocationView: View {
                     }
                 }
                 .buttonStyle(.glassProminent)
+                .foregroundStyle(Color.onAccent)
             } else {
                 Button("Try Again") { provider.refresh() }
                     .buttonStyle(.glassProminent)
+                    .foregroundStyle(Color.onAccent)
             }
             Button("Choose a Place", action: onChoosePlace)
                 .buttonStyle(.glass)

@@ -23,7 +23,12 @@ cd App && xcodegen && open UVIndex.xcodeproj
 ```
 
 ## App design
-- Sky-gradient background tinted by the current UV risk colour, large rounded UV number as hero.
+- Brand colours from the app icon (`App/IconSource`): night-sky navy and sun amber. Dark mode uses
+  the navy sky; light mode a pale sky with navy text (readable in bright sun). Both carry a glow in
+  the current UV risk colour (`BrandBackground`, shared with the widget). Accent: deep blue (light) /
+  amber (dark). The launch screen uses the background colour.
+- App icon: white "UV" inside a gauge in the UV-scale colours with the sun as marker; standard, dark
+  and tinted variants.
 - Liquid Glass (`glassEffect`, `GlassEffectContainer`, `.glass` button styles) for the chart card,
   stat tiles, risk badge and the floating day-navigation bar at the bottom.
 - Widgets (home screen small/medium, lock screen circular/rectangular/inline): current UV, daily max

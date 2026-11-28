@@ -148,17 +148,8 @@ struct UVWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            WidgetBackground(risk: entry.snapshot?.risk)
+            BrandBackground(risk: entry.snapshot?.risk)
         }
-    }
-}
-
-private struct WidgetBackground: View {
-    let risk: UVRisk?
-    var body: some View {
-        let tint = risk?.color ?? .blue
-        LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.15)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .background(Color(.systemBackground))
     }
 }
 
