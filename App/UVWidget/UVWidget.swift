@@ -132,6 +132,7 @@ struct UVWidgetBundle: WidgetBundle {
 struct UVWidgetView: View {
     let entry: UVEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -147,9 +148,29 @@ struct UVWidgetView: View {
                 NoLocationView(compact: family.isAccessory)
             }
         }
+        // Home-screen widgets always sit on the dark navy, so they use light text in both modes.
+        .environment(\.colorScheme, family.isAccessory ? colorScheme : .dark)
         .containerBackground(for: .widget) {
-            BrandBackground(risk: entry.snapshot?.risk)
+            WidgetBackground(risk: entry.snapshot?.risk)
         }
+    }
+}
+
+/// Plain dark navy (no colour wash, so the gauge and curve colours stay clean) with the current
+/// UV level as a coloured border following the widget's corner shape. In tinted / clear home-screen
+/// modes the system replaces the background with its own glass, and the border goes with it.
+private struct WidgetBackground: View {
+    let risk: UVRisk?
+
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.32), .brandNavy],
+                       startPoint: .top, endPoint: .bottom)
+            .overlay {
+                if let risk {
+                    ContainerRelativeShape()
+                        .strokeBorder(risk.color, lineWidth: 3.5)
+                }
+            }
     }
 }
 
@@ -267,17 +288,24 @@ private struct MiniChart: View {
             RuleMark(y: .value("Protect", 2.5)) // rounds to UV 3
                 .lineStyle(StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
                 .foregroundStyle(Color.secondary)
-            if let now, now >= start, now <= end {
+            if let now, now >= start, now <= end, let uv = forecast.uvIndex(at: now) {
                 RuleMark(x: .value("Now", now))
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-                    .foregroundStyle(Color.primary.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .foregroundStyle(Color.primary.opacity(0.35))
+                PointMark(x: .value("Now", now), y: .value("UV", uv))
+                    .symbol {
+                        Circle()
+                            .fill(UVRisk(uvIndex: uv).color)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(.white, lineWidth: 1.8))
+                    }
             }
         }
         .chartXScale(domain: start...end)
         .chartYScale(domain: 0...max(8, (forecast.peak.uvIndex + 1).rounded(.up)))
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: 3)) { _ in
-                AxisValueLabel(format: .dateTime.hour())
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .narrow))) // "9", not "09"
             }
         }
         .chartYAxis(.hidden)
