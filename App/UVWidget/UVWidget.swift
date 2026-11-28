@@ -163,38 +163,54 @@ private func maxLabel(_ s: UVSnapshot) -> String { s.isTomorrow ? "Tomorrow max"
 
 // Home screen
 
+/// The app icon's gauge with the current value, as on the app's main screen.
+private struct GaugeBadge: View {
+    let s: UVSnapshot
+    var lineWidth: CGFloat = 10
+    var valueSize: CGFloat = 40
+
+    var body: some View {
+        ZStack {
+            UVGauge(value: s.current, lineWidth: lineWidth)
+            VStack(spacing: -2) {
+                Text(s.current.uvWhole)
+                    .font(.system(size: valueSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.brandInk)
+                    .contentTransition(.numericText(value: s.current.rounded()))
+                    .widgetAccentable()
+                Text(s.risk.title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .offset(y: 2)
+        }
+    }
+}
+
+private func protectionLine(_ s: UVSnapshot) -> String {
+    s.protectionRange.map { "Protect \($0)" } ?? "No protection needed"
+}
+
 private struct SmallView: View {
     let s: UVSnapshot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text("UV · clear sky").font(.caption.weight(.semibold))
-                Spacer()
-                Image(systemName: "location.fill").font(.caption2)
+        VStack(spacing: 6) {
+            GaugeBadge(s: s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 1) {
+                Text("\(maxLabel(s)) \(s.peak.uvWhole) · \(s.peakTime)")
+                    .font(.caption2.weight(.semibold))
+                Text(protectionLine(s))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.secondary)
-
-            Text(s.current.uvWhole)
-                .font(.system(size: 44, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .minimumScaleFactor(0.7)
-                .widgetAccentable()
-            Text(s.risk.title)
-                .font(.subheadline.weight(.semibold))
-
-            Spacer(minLength: 4)
-
-            Label("\(maxLabel(s)) \(s.peak.uvWhole) · \(s.peakTime)", systemImage: "sun.max.fill")
-                .font(.caption2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Label(s.protectionRange ?? "No protection needed", systemImage: "umbrella.fill")
-                .font(.caption2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
-        .labelStyle(CompactLabelStyle())
     }
 }
 
@@ -202,10 +218,28 @@ private struct MediumView: View {
     let s: UVSnapshot
 
     var body: some View {
-        HStack(spacing: 16) {
-            SmallView(s: s)
-                .frame(maxWidth: 140)
-            MiniChart(forecast: s.forecast, now: s.isTomorrow ? nil : s.date)
+        HStack(spacing: 14) {
+            GaugeBadge(s: s, lineWidth: 11, valueSize: 44)
+                .frame(width: 118)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("UV · clear sky")
+                    Spacer()
+                    Image(systemName: "location.fill").font(.caption2)
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                Text("\(maxLabel(s)) \(s.peak.uvWhole) at \(s.peakTime)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.brandInk)
+                Text(protectionLine(s))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                MiniChart(forecast: s.forecast, now: s.isTomorrow ? nil : s.date)
+                    .padding(.top, 2)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
     }
 }
@@ -314,15 +348,6 @@ private struct NoLocationView: View {
                     .font(.caption)
                     .multilineTextAlignment(.center)
             }
-        }
-    }
-}
-
-private struct CompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon.foregroundStyle(.secondary)
-            configuration.title
         }
     }
 }

@@ -29,10 +29,13 @@ cd App && xcodegen && open UVIndex.xcodeproj
   amber (dark). The launch screen uses the background colour.
 - App icon: white "UV" inside a gauge in the UV-scale colours with the sun as marker; standard, dark
   and tinted variants.
-- Liquid Glass (`glassEffect`, `GlassEffectContainer`, `.glass` button styles) for the chart card,
-  stat tiles, risk badge and the floating day-navigation bar at the bottom.
-- Widgets (home screen small/medium, lock screen circular/rectangular/inline): current UV, daily max
-  and the UV ≥ 3 time range. The widget takes a coarse location fix itself (`NSWidgetWantsLocation`,
+- Main screen: the icon's gauge (`UVGauge`, shared with the widgets) around the whole-number UV,
+  filled up to the current value. It sweeps up on launch and moves when conditions or the day change.
+  Content sits directly on the background plus one quiet card (chart + key times); Liquid Glass is
+  only used for floating controls (toolbar, day bar with a date popover). The chart draws itself
+  left to right when the day changes. All motion respects Reduce Motion.
+- Widgets (home screen small/medium, lock screen circular/rectangular/inline): gauge with the current
+  UV, daily max and the UV ≥ 3 time range; medium adds the day curve. The widget takes a coarse location fix itself (`NSWidgetWantsLocation`,
   falls back to the last known position) and computes everything offline; 15-min timeline; after
   sunset it shows tomorrow.
 - Hero answers "do I need protection, and when?": whole-number UV now (WHO reporting), risk badge,

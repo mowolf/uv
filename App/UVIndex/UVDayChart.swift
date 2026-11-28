@@ -166,9 +166,7 @@ private struct CrossingLabel: View {
         }
         .font(.caption2.weight(.semibold))
         .monospacedDigit()
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.35)), in: .capsule)
+        .foregroundStyle(.secondary)
         .accessibilityLabel("UV \(crossing.rising ? "rises above" : "falls below") 3 at \(crossing.date.formatted(date: .omitted, time: .shortened))")
     }
 }

@@ -18,17 +18,16 @@ struct ContentView: View {
             Group {
                 if let forecast = store.forecast {
                     ScrollView {
-                        VStack(spacing: 20) {
+                        VStack(spacing: 28) {
                             Hero(current: store.current, forecast: forecast, tomorrow: store.tomorrow,
                                  weather: store.weather,
                                  onConditions: { sheet = .conditions },
                                  onTomorrow: { showTomorrow() })
-                            ChartCard(forecast: forecast, now: store.isToday ? store.now : nil)
-                            StatsGrid(forecast: forecast)
+                            DayCard(forecast: forecast, now: store.isToday ? store.now : nil, isToday: store.isToday)
                             Footer(provider: store.locationProvider, location: forecast.location,
                                    onLocation: { sheet = .location }, onAbout: { sheet = .about })
                         }
-                        .padding(.horizontal)
+                        .padding(.horizontal, 20)
                         .padding(.bottom, 24)
                     }
                     .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
@@ -116,6 +115,9 @@ struct ContentView: View {
 }
 
 // MARK: - Hero
+//
+// Content sits directly on the background; Liquid Glass is kept for the floating controls
+// (toolbar, day bar). The hero is the app icon's gauge around the UV number.
 
 private struct Hero: View {
     let current: UVEstimate?
@@ -125,33 +127,46 @@ private struct Hero: View {
     let onConditions: () -> Void
     let onTomorrow: () -> Void
 
-    /// Scales with Dynamic Type, capped so the number still fits next to nothing at the largest sizes.
-    @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 104
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var gaugeSize: CGFloat = 264
+    @ScaledMetric(relativeTo: .largeTitle) private var valueSize: CGFloat = 88
+    /// Value the gauge shows; animated towards the real value (sweeps up on launch, moves when
+    /// the conditions or the day change – so the effect of clouds is visible).
+    @State private var gaugeValue: Double = 0
 
     var body: some View {
         // UV indices are reported as whole numbers (WHO); the category uses the same rounding.
         let value = current?.uvIndex ?? forecast.peak.uvIndex
         let risk = UVRisk(uvIndex: value)
 
-        VStack(spacing: 10) {
-            VStack(spacing: 6) {
-                Text(caption)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text(value.uvWhole)
-                    .font(.system(size: min(valueSize, 140), weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.brandInk)
-                    .contentTransition(.numericText(value: value.rounded()))
-                    .animation(.snappy, value: value.rounded())
-                    .accessibilityLabel("UV index \(value.uvWhole)")
-                Text(risk.title)
-                    .font(.title3.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .glassEffect(.regular.tint(risk.color.opacity(0.5)), in: .capsule)
+        VStack(spacing: 22) {
+            ZStack {
+                UVGauge(value: gaugeValue, lineWidth: 16)
+                VStack(spacing: 0) {
+                    Text(caption)
+                        .font(.caption.weight(.semibold))
+                        .textCase(.uppercase)
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
+                    Text(value.uvWhole)
+                        .font(.system(size: min(valueSize, 120), weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.brandInk)
+                        .contentTransition(.numericText(value: value.rounded()))
+                        .animation(reduceMotion ? nil : .snappy, value: value.rounded())
+                    HStack(spacing: 6) {
+                        Circle().fill(risk.color).frame(width: 9, height: 9)
+                        Text(risk.title)
+                    }
+                    .font(.headline)
+                }
+                .offset(y: 4)
             }
-            .accessibilityElement(children: .combine)
+            .frame(width: min(gaugeSize, 330), height: min(gaugeSize, 330))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(caption), UV index \(value.uvWhole), \(risk.title)")
+            .onAppear { moveGauge(to: value, duration: 1.1) }
+            .onChange(of: value) { _, new in moveGauge(to: new, duration: 0.6) }
 
             // What the number assumes – the app can't see the sky.
             Button(action: onConditions) {
@@ -159,65 +174,87 @@ private struct Hero: View {
                     Image(systemName: weather.isClearSky ? "sun.max.fill" : weather.symbol)
                         .symbolRenderingMode(.multicolor)
                     Text(weather.isClearSky ? "Assuming clear sky" : weather.summary)
-                        .foregroundStyle(.primary)
-                    Text("Adjust").foregroundStyle(.tint)
+                        .foregroundStyle(Color.primary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.secondary)
                 }
                 .font(.subheadline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18)))
+                .contentShape(.capsule)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.plain)
             .accessibilityHint("Set clouds, haze and surroundings")
 
-            AnswerCard(protection: protection, peak: peakText)
-                .padding(.top, 4)
-
-            Text(adviceRisk.advice)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
+            // The answer: do I need protection, and when?
+            VStack(spacing: 8) {
+                Label(protection.text, systemImage: protection.icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.brandInk)
+                    .symbolEffect(.bounce, value: protection.icon)
+                Text("\(peakText). \(adviceRisk.advice)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 8)
+            .accessibilityElement(children: .combine)
 
             if let tomorrow {
                 Button(action: onTomorrow) {
-                    Label {
-                        Text(tomorrowText(tomorrow))
-                    } icon: {
+                    HStack(spacing: 8) {
                         Image(systemName: "sunrise.fill").symbolRenderingMode(.multicolor)
+                        Text(tomorrowText(tomorrow)).foregroundStyle(Color.primary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.secondary)
                     }
                     .font(.subheadline)
+                    .multilineTextAlignment(.leading)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
                 .accessibilityHint("Shows tomorrow's forecast")
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 12)
+        .padding(.top, 8)
+    }
+
+    private func moveGauge(to value: Double, duration: Double) {
+        if reduceMotion {
+            gaugeValue = value
+        } else {
+            withAnimation(.spring(duration: duration, bounce: 0.15)) { gaugeValue = value }
+        }
     }
 }
 
 private extension Hero {
     var caption: String {
-        current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))"
+        current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))"
     }
 
     /// "Do I need protection, and when?" – relative to now on today's page.
     var protection: (text: String, icon: String) {
         let windows = forecast.protectionWindows
         guard let first = windows.first, let last = windows.last else {
-            return ("UV stays below 3, no protection needed", "checkmark.circle.fill")
+            return ("No protection needed", "checkmark.circle.fill")
         }
         guard let now = current?.date else {
-            return ("UV ≥ 3 from \(first.start.shortTime) to \(last.end.shortTime)", "umbrella.fill")
+            return ("Protect \(first.start.shortTime)–\(last.end.shortTime)", "umbrella.fill")
         }
         if let w = windows.first(where: { $0.contains(now) }) {
-            return w.end < forecast.dayEnd ? ("UV ≥ 3 now, until \(w.end.shortTime)", "umbrella.fill")
-                                           : ("UV ≥ 3 now", "umbrella.fill")
+            return w.end < forecast.dayEnd ? ("Protect now, until \(w.end.shortTime)", "umbrella.fill")
+                                           : ("Protect now", "umbrella.fill")
         }
         if let next = windows.first(where: { $0.start > now }) {
-            return ("UV ≥ 3 from \(next.start.shortTime) to \(next.end.shortTime)", "umbrella.fill")
+            return ("Protect \(next.start.shortTime)–\(next.end.shortTime)", "umbrella.fill")
         }
-        return ("UV below 3 for the rest of today", "checkmark.circle.fill")
+        return ("No protection needed for the rest of today", "checkmark.circle.fill")
     }
 
     var peakText: String {
@@ -226,8 +263,8 @@ private extension Hero {
     }
 
     func tomorrowText(_ f: DailyUVForecast) -> String {
-        let protection = f.protectionRange.map { "UV ≥ 3 \($0)" } ?? "no protection needed"
-        return "Tomorrow: peak \(f.peak.uvIndex.uvWhole) at \(f.solarNoon.shortTime) · \(protection)"
+        let protection = f.protectionRange.map { "protect \($0)" } ?? "no protection needed"
+        return "Tomorrow: peak \(f.peak.uvIndex.uvWhole) at \(f.solarNoon.shortTime), \(protection)"
     }
 
     /// Before today's protection window ends, advise for the day's peak (not the low morning value).
@@ -238,86 +275,80 @@ private extension Hero {
     }
 }
 
-private struct AnswerCard: View {
-    let protection: (text: String, icon: String)
-    let peak: String
+// MARK: - Day card (chart + key times, one quiet surface)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(protection.text, systemImage: protection.icon)
-                .font(.headline)
-            Label(peak, systemImage: "sun.max.fill")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glassEffect(.regular.tint(UVRisk.moderate.color.opacity(0.15)), in: .rect(cornerRadius: 22))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - Chart
-
-private struct ChartCard: View {
+private struct DayCard: View {
     let forecast: DailyUVForecast
     let now: Date?
+    let isToday: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 0…1 width of the chart that is drawn; replayed when the day changes ("the day draws itself").
+    @State private var reveal: CGFloat = 1
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Daily UV").font(.headline)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(isToday ? "Today" : forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))
+                    .font(.headline)
                 Spacer()
                 if !forecast.weather.isClearSky {
-                    Label("clear sky", systemImage: "line.diagonal")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Rectangle().frame(width: 12, height: 1.5)
+                        Text("clear sky")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
+
             UVDayChart(forecast: forecast, now: now)
                 // Switching days must not animate the marks: Swift Charts would slide the old
-                // day's curve along the time axis (ghost curve artefact).
+                // day's curve along the time axis (ghost curve artefact). The reveal mask animates instead.
                 .transaction { $0.animation = nil }
+                .mask(alignment: .leading) {
+                    GeometryReader { g in
+                        Rectangle().frame(width: g.size.width * reveal)
+                    }
+                }
+                .onAppear(perform: replayReveal)
+                .onChange(of: forecast.dayStart) { replayReveal() }
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(height: 1)
+
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading),
+                                count: typeSize.isAccessibilitySize ? 2 : 3)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                Fact(title: "Sunrise", value: forecast.sunrise?.shortTime ?? polarText)
+                Fact(title: "Peak", value: "\(forecast.peak.uvIndex.uvWhole) · \(forecast.solarNoon.shortTime)")
+                Fact(title: "Sunset", value: forecast.sunset?.shortTime ?? polarText)
+                Fact(title: "UV 3+", value: protectionDuration)
+                Fact(title: "Sun angle", value: "\(Int(forecast.maxSolarElevation.rounded()))°")
+                Fact(title: "Daylight", value: daylight)
+            }
         }
         .padding(20)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
-}
 
-// MARK: - Stats
-
-private struct StatsGrid: View {
-    let forecast: DailyUVForecast
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        // One column at accessibility text sizes so values aren't squeezed.
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2)
-        GlassEffectContainer(spacing: 12) {
-            LazyVGrid(columns: columns, spacing: 12) {
-                Tile(icon: "sun.max.fill", title: "Peak",
-                     value: forecast.peak.uvIndex.uvWhole,
-                     detail: "at \(forecast.solarNoon.shortTime)")
-                Tile(icon: "umbrella.fill", title: "Protection",
-                     value: protectionDuration,
-                     detail: forecast.protectionRange ?? "UV stays below 3")
-                Tile(icon: "sunrise.fill", title: "Sunrise",
-                     value: forecast.sunrise?.shortTime ?? "–",
-                     detail: forecast.sunrise == nil ? polarText : nil)
-                Tile(icon: "sunset.fill", title: "Sunset",
-                     value: forecast.sunset?.shortTime ?? "–",
-                     detail: forecast.sunset == nil ? polarText : nil)
-                Tile(icon: "angle", title: "Sun angle",
-                     value: "\(Int(forecast.maxSolarElevation.rounded()))°", detail: "at midday")
-                Tile(icon: "clock", title: "Daylight",
-                     value: daylight, detail: nil)
-            }
+    private func replayReveal() {
+        guard !reduceMotion else { reveal = 1; return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { reveal = 0 }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(30))
+            withAnimation(.easeOut(duration: 0.9)) { reveal = 1 }
         }
     }
 
     private var protectionDuration: String {
         let seconds = forecast.protectionWindows.reduce(0.0) { $0 + $1.duration }
-        return seconds > 0 ? seconds.hoursMinutes : "Not needed"
+        return seconds > 0 ? seconds.hoursMinutes : "None"
     }
 
     private var daylight: String {
@@ -330,30 +361,23 @@ private struct StatsGrid: View {
     private var polarText: String { forecast.maxSolarElevation > 0 ? "Polar day" : "Polar night" }
 }
 
-private struct Tile: View {
-    let icon: String
+private struct Fact: View {
     let title: String
     let value: String
-    var detail: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(detail ?? " ")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+            Text(value)
+                .font(.callout.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 }
@@ -363,23 +387,47 @@ private struct Tile: View {
 private struct DayBar: View {
     @Binding var day: Date
     @Namespace private var glass
+    @State private var showPicker = false
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                Button { shift(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 24, height: 24)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Previous day")
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    Button { shift(-1) } label: {
+                        Image(systemName: "chevron.left").frame(width: 40, height: 40).contentShape(.rect)
+                    }
+                    .accessibilityLabel("Previous day")
 
-                DatePicker("Day", selection: $day, displayedComponents: .date)
-                    .labelsHidden()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID("date", in: glass)
+                    Button { showPicker = true } label: {
+                        Text(label)
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .frame(minWidth: 110)
+                            .frame(height: 40)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Choose day, \(day.formatted(date: .complete, time: .omitted))")
+                    .popover(isPresented: $showPicker) {
+                        DatePicker("Day", selection: $day, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .padding()
+                            .frame(width: 330)
+                            .presentationCompactAdaptation(.popover)
+                            .onChange(of: day) { showPicker = false }
+                    }
+
+                    Button { shift(1) } label: {
+                        Image(systemName: "chevron.right").frame(width: 40, height: 40).contentShape(.rect)
+                    }
+                    .accessibilityLabel("Next day")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("bar", in: glass)
 
                 if !Calendar.current.isDateInToday(day) {
                     Button("Today") { withAnimation(.snappy) { day = .now } }
@@ -387,16 +435,17 @@ private struct DayBar: View {
                         .foregroundStyle(Color.onAccent)
                         .glassEffectID("today", in: glass)
                 }
-
-                Button { shift(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 24, height: 24)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Next day")
             }
         }
         .padding(.bottom, 8)
+    }
+
+    private var label: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Today" }
+        if calendar.isDateInTomorrow(day) { return "Tomorrow" }
+        if calendar.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 
     private func shift(_ days: Int) {
@@ -417,10 +466,18 @@ private struct Footer: View {
     var body: some View {
         VStack(spacing: 6) {
             Button(action: onLocation) {
-                Label(title, systemImage: provider.isManual ? "mappin.and.ellipse" : "location.fill")
-                    .font(.subheadline.weight(.medium))
+                HStack(spacing: 6) {
+                    Image(systemName: provider.isManual ? "mappin.and.ellipse" : "location.fill")
+                        .foregroundStyle(.tint)
+                    Text(title).foregroundStyle(Color.primary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.secondary)
+                }
+                .font(.subheadline.weight(.medium))
+                .contentShape(.rect)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.plain)
             .accessibilityHint("Change location")
 
             Text(subtitle)
@@ -429,13 +486,12 @@ private struct Footer: View {
             }
             Button("Estimates only, not medical advice. More in About.", action: onAbout)
                 .buttonStyle(.plain)
-                .padding(.top, 4)
+                .padding(.top, 2)
         }
         .font(.caption)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.top, 4)
     }
 
     private var title: String {
