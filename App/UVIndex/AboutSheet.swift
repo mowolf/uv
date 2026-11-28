@@ -83,8 +83,8 @@ private struct SourceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).foregroundStyle(.primary)
-            Text(detail).font(.caption).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(Color.primary)
+            Text(detail).font(.caption).foregroundStyle(Color.secondary)
         }
     }
 }

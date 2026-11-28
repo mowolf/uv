@@ -25,11 +25,11 @@ struct LocationSheet: View {
                         HStack {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Current location")
-                                    Text(gpsSubtitle).font(.caption).foregroundStyle(.secondary)
+                                    Text("Current location").foregroundStyle(Color.primary)
+                                    Text(gpsSubtitle).font(.caption).foregroundStyle(Color.secondary)
                                 }
                             } icon: {
-                                Image(systemName: "location.fill")
+                                Image(systemName: "location.fill").foregroundStyle(.tint)
                             }
                             Spacer()
                             if !provider.isManual { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -50,7 +50,7 @@ struct LocationSheet: View {
                 let cities = CityCatalog.search(query)
                 Section(query.isEmpty ? "Cities" : "Cities matching “\(query)”") {
                     if cities.isEmpty {
-                        Text("No city in the built-in list.").foregroundStyle(.secondary)
+                        Text("No city in the built-in list.").foregroundStyle(Color.secondary)
                     }
                     ForEach(cities) { place in
                         PlaceRow(place: place, isSelected: place == provider.manualPlace) { choose(place) }
@@ -63,7 +63,11 @@ struct LocationSheet: View {
                             Task { await searchOnline() }
                         } label: {
                             HStack {
-                                Label("Search everywhere for “\(query)”", systemImage: "magnifyingglass")
+                                Label {
+                                    Text("Search everywhere for “\(query)”").foregroundStyle(Color.primary)
+                                } icon: {
+                                    Image(systemName: "magnifyingglass").foregroundStyle(.tint)
+                                }
                                 if isSearchingOnline { Spacer(); ProgressView() }
                             }
                         }
@@ -73,7 +77,7 @@ struct LocationSheet: View {
                         }
                         if onlineSearched && onlineResults.isEmpty && !isSearchingOnline {
                             Text("Nothing found. Online search needs an internet connection.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(Color.secondary)
                         }
                     } footer: {
                         Text("Online search needs an internet connection and doesn't know the altitude (sea level is assumed).")
@@ -141,9 +145,9 @@ private struct PlaceRow: View {
         Button(action: action) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(place.name).foregroundStyle(.primary)
+                    Text(place.name).foregroundStyle(Color.primary)
                     if let detail = place.detail {
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        Text(detail).font(.caption).foregroundStyle(Color.secondary)
                     }
                 }
                 Spacer()
