@@ -14,6 +14,18 @@ extension UVRisk {
     }
 }
 
+extension Date {
+    /// Axis hour without a leading zero: "8" in 24-hour regions, "8 AM" in 12-hour ones.
+    var axisHour: String {
+        switch Locale.current.hourCycle {
+        case .zeroToEleven, .oneToTwelve:
+            return formatted(.dateTime.hour())
+        default:
+            return String(Calendar.current.component(.hour, from: self))
+        }
+    }
+}
+
 // MARK: - Brand (from the app icon)
 
 extension Color {

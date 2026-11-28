@@ -302,24 +302,34 @@ private struct DayCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 0…1 width of the chart that is drawn; replayed when the day changes ("the day draws itself").
     @State private var reveal: CGFloat = 1
+    /// Time under the finger while dragging across the chart.
+    @State private var selection: Date?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(isToday ? "Today" : forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))
-                    .font(.headline)
-                Spacer()
-                if !forecast.weather.isClearSky {
-                    HStack(spacing: 4) {
-                        Rectangle().frame(width: 12, height: 1.5)
-                        Text("clear sky")
+            // Header doubles as the readout while dragging (never covers the curve).
+            Group {
+                if let s = UVDayChart.sample(in: forecast, near: selection) {
+                    SelectionReadout(sample: s, showClearSky: !forecast.weather.isClearSky)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(isToday ? "Today" : forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))
+                            .font(.headline)
+                        Spacer()
+                        if !forecast.weather.isClearSky {
+                            HStack(spacing: 4) {
+                                Rectangle().frame(width: 12, height: 1.5)
+                                Text("clear sky")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
             }
+            .frame(height: 24)
 
-            UVDayChart(forecast: forecast, now: now)
+            UVDayChart(forecast: forecast, now: now, selection: $selection)
                 // Switching days must not animate the marks: Swift Charts would slide the old
                 // day's curve along the time axis (ghost curve artefact). The reveal mask animates instead.
                 .transaction { $0.animation = nil }
@@ -375,6 +385,39 @@ private struct DayCard: View {
     }
 
     private var polarText: String { forecast.maxSolarElevation > 0 ? "Polar day" : "Polar night" }
+}
+
+/// "UV 6 · High        14:35 · sun 48°" while dragging across the chart.
+private struct SelectionReadout: View {
+    let sample: DailyUVForecast.Sample
+    let showClearSky: Bool
+
+    var body: some View {
+        let risk = UVRisk(uvIndex: sample.uvIndex)
+        HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 6) {
+                Circle().fill(risk.color).frame(width: 10, height: 10)
+                Text("UV \(sample.uvIndex.uvWhole) · \(risk.title)")
+                    .font(.headline)
+                    .contentTransition(.numericText(value: sample.uvIndex.rounded()))
+            }
+            Spacer()
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .animation(.snappy, value: sample.uvIndex.rounded())
+    }
+
+    private var detail: String {
+        var parts = [sample.date.shortTime]
+        if showClearSky { parts.append("clear \(sample.clearSkyUVIndex.uvWhole)") }
+        parts.append("sun \(Int(sample.solarElevation.rounded()))°")
+        return parts.joined(separator: " · ")
+    }
 }
 
 private struct Fact: View {

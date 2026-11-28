@@ -304,8 +304,8 @@ private struct MiniChart: View {
         .chartXScale(domain: start...end)
         .chartYScale(domain: 0...max(8, (forecast.peak.uvIndex + 1).rounded(.up)))
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: 3)) { _ in
-                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .narrow))) // "9", not "09"
+            AxisMarks(values: .stride(by: .hour, count: 3)) { value in
+                AxisValueLabel { Text(value.as(Date.self)?.axisHour ?? "") } // "9", not "09"
             }
         }
         .chartYAxis(.hidden)
