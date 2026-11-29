@@ -107,6 +107,24 @@ enum UVAlerts {
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: "\(idPrefix)\(i)", content: content, trigger: trigger))
         }
+        await scheduleRunningOutReminder(center: center)
+    }
+
+    /// Safety net for when iOS never runs the background refresh (app force-quit, Background App
+    /// Refresh or Low Power Mode on, app rarely used): two days before the planned alerts run out,
+    /// ask the user to open the app once. Every re-plan replaces it, so with a working daily
+    /// refresh it never fires.
+    private static func scheduleRunningOutReminder(center: UNUserNotificationCenter, now: Date = .now) async {
+        let calendar = Calendar.current
+        guard let day = calendar.date(byAdding: .day, value: daysAhead - 2, to: now),
+              let date = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: day) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "UV alerts end soon"
+        content.body = "Open UV Index once to plan the next two weeks of alerts."
+        content.threadIdentifier = "uv-alerts"
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        try? await center.add(UNNotificationRequest(identifier: "\(idPrefix)running-out", content: content, trigger: trigger))
     }
 }
 
