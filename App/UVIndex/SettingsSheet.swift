@@ -31,7 +31,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Planned on your iPhone for the next 14 days and updated every morning in the background with your latest position (needs Background App Refresh; iOS picks the exact time). Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
+                    Text("Planned on your iPhone for the next 14 days and updated every morning in the background with your current position, even when another place is shown in the app (needs Background App Refresh; iOS picks the exact time). Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
                 }
 
                 if permissionDenied {
@@ -97,9 +97,9 @@ struct SettingsSheet: View {
 
     /// Same plan the scheduler uses, shown so it's clear when the alerts will come.
     private var upcoming: [UVAlerts.Planned] {
-        guard let location = store.location else { return [] }
+        guard let location = store.locationProvider.alertLocation else { return [] }
         let settings = UVAlerts.Settings(enabled: enabled, level: level, onRise: onRise, onFall: onFall)
-        return UVAlerts.plan(settings: settings, location: location, todayWeather: store.todayWeather,
+        return UVAlerts.plan(settings: settings, location: location, todayWeather: store.alertWeather,
                              ozone: store.ozoneForecast)
     }
 }

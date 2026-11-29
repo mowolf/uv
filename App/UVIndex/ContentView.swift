@@ -106,8 +106,8 @@ struct ContentView: View {
         }
         .task(id: store.location) { await store.refreshOzone() }
         // Re-plan UV alerts whenever something they depend on changes (cheap: 7 days on-device).
-        .task(id: AlertInputs(location: store.location, place: store.locationProvider.placeName,
-                              weather: store.todayWeather, ozoneFetched: store.ozoneForecast?.fetchedAt,
+        .task(id: AlertInputs(location: store.locationProvider.alertLocation, place: store.locationProvider.alertPlaceName,
+                              weather: store.alertWeather, ozoneFetched: store.ozoneForecast?.fetchedAt,
                               day: ForecastStore.key(for: store.now))) {
             await store.rescheduleAlerts()
         }

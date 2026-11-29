@@ -130,15 +130,18 @@ extension UVAlerts {
         try? BGTaskScheduler.shared.submit(request) // replaces an earlier request with the same id
     }
 
-    /// Background run: newest position (manual place, else the system's last known position), fresh
-    /// ozone when online, today's saved conditions → re-plan the alerts, then book tomorrow's run.
+    /// Background run: the system's last known device position (never a manually chosen place, unless
+    /// there was never a GPS fix), fresh ozone when online, today's saved conditions → re-plan the
+    /// alerts, then book tomorrow's run.
     static func backgroundRefresh() async {
         scheduleDailyRefresh()
         guard Settings.current.enabled,
               let location = await MainActor.run(body: { LocationProvider.bestStoredLocation() }) else { return }
         let ozone = await OzoneUpdater.refreshIfNeeded(for: location, timeout: 10)
+        // Entered conditions describe the manual place, not where the device is.
+        let weather = LocationProvider.hasManualPlace ? WeatherConditions.clearSky : ForecastStore.savedTodayConditions()
         await reschedule(location: location, placeName: LocationProvider.storedPlaceName(),
-                         todayWeather: ForecastStore.savedTodayConditions(), ozone: ozone)
+                         todayWeather: weather, ozone: ozone)
     }
 }
 

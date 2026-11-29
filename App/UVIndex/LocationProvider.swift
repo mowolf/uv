@@ -36,18 +36,23 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
 
     var location: GeoLocation? { manualPlace?.location ?? gpsLocation }
     var placeName: String? { manualPlace?.name ?? gpsPlaceName }
+    /// Where UV alerts are planned for: always the device's own position, even while a manual place
+    /// is on screen (alerts are about where the user actually is). Falls back to the manual place
+    /// only when no GPS position has ever been available.
+    var alertLocation: GeoLocation? { gpsLocation ?? manualPlace?.location }
+    var alertPlaceName: String? { gpsLocation != nil ? gpsPlaceName : manualPlace?.name }
     var isManual: Bool { manualPlace != nil }
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
 
-    /// Requests a fresh GPS fix (no-op while a manual place is selected).
+    /// Requests a fresh GPS fix. Also runs while a manual place is shown (silently, without the
+    /// spinner or error notes) so the UV alerts keep following the device's real position.
     func refresh() {
-        guard manualPlace == nil else { return }
         statusMessage = nil
         switch manager.authorizationStatus {
         case .notDetermined:
-            manager.requestWhenInUseAuthorization()
+            if manualPlace == nil { manager.requestWhenInUseAuthorization() }
         case .authorizedWhenInUse, .authorizedAlways:
-            isLocating = true
+            isLocating = manualPlace == nil
             manager.requestLocation()
         default:
             break
@@ -71,12 +76,14 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
 
     // MARK: Background use (no UI, no new GPS request)
 
-    /// Best position without asking for a new fix: the manual place, else the system's last known
-    /// position (kept fresh by iOS), else the app's cached one.
+    /// Device position for the alerts without asking for a new fix: the system's last known position
+    /// (kept fresh by iOS), else the app's cached one, else (never had GPS) the manual place.
+    /// A manually chosen place is deliberately ignored otherwise: alerts follow where the user is.
     static func bestStoredLocation() -> GeoLocation? {
-        if let place = storedManualPlace() { return place.location }
         let cached = SharedLocation.load()
-        guard let fix = CLLocationManager().location, fix.horizontalAccuracy >= 0 else { return cached }
+        guard let fix = CLLocationManager().location, fix.horizontalAccuracy >= 0 else {
+            return cached ?? storedManualPlace()?.location
+        }
         let geo = GeoLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
                               altitude: fix.verticalAccuracy >= 0 ? fix.altitude : (cached?.altitude ?? 0))
         if let cached, CLLocation(latitude: cached.latitude, longitude: cached.longitude)
@@ -87,8 +94,12 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         return geo
     }
 
+    static var hasManualPlace: Bool { storedManualPlace() != nil }
+
+    /// Name for `bestStoredLocation()`.
     static func storedPlaceName() -> String? {
-        storedManualPlace()?.name ?? UserDefaults.standard.string(forKey: placeNameKey)
+        if CLLocationManager().location == nil, SharedLocation.load() == nil { return storedManualPlace()?.name }
+        return UserDefaults.standard.string(forKey: placeNameKey)
     }
 
     private static func storedManualPlace() -> Place? {
@@ -137,6 +148,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         isLocating = false
+        guard manualPlace == nil else { return } // background fix for the alerts; nothing to tell
         switch (error as? CLError)?.code {
         case .locationUnknown?:
             // Transient: no fix yet. Keep the last known position without alarming the user.

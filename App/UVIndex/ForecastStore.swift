@@ -73,11 +73,18 @@ final class ForecastStore {
     /// Conditions entered for today (used by the alerts, whichever day is on screen).
     var todayWeather: WeatherConditions { conditions[Self.key(for: now)] ?? .clearSky }
 
-    /// Re-plans the UV alerts (next 7 days) from the current position, today's conditions and ozone.
+    /// Today's conditions for the alerts: the entered ones describe the place on screen, so while a
+    /// manual place is shown (and alerts follow the GPS position) assume a clear sky instead.
+    var alertWeather: WeatherConditions {
+        locationProvider.isManual && locationProvider.gpsLocation != nil ? .clearSky : todayWeather
+    }
+
+    /// Re-plans the UV alerts (next 14 days) from the device's position (not a manually chosen
+    /// place), today's conditions and ozone.
     @MainActor
     func rescheduleAlerts() async {
-        await UVAlerts.reschedule(location: location, placeName: locationProvider.placeName,
-                                  todayWeather: todayWeather, ozone: ozoneForecast)
+        await UVAlerts.reschedule(location: locationProvider.alertLocation, placeName: locationProvider.alertPlaceName,
+                                  todayWeather: alertWeather, ozone: ozoneForecast)
     }
 
     /// Downloads a fresh ozone forecast when online and the cache is stale. Silent when offline.
