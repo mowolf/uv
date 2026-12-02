@@ -163,24 +163,26 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         lastFix = fix.timestamp
         SharedLocation.save(geo)
         WidgetCenter.shared.reloadAllTimelines()
-        Task { @MainActor in
-            // Woken in the background (significant move): re-plan the alerts here, the views don't run.
-            if UIApplication.shared.applicationState != .active { Self.replanAlertsInBackground(at: geo) }
-        }
-
-        // Look up the town name when it's missing or we moved more than ~2 km.
+        // Moved more than ~2 km: the old town name no longer applies.
         let moved = previous.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude)
             .distance(from: CLLocation(latitude: geo.latitude, longitude: geo.longitude)) > 2000 } ?? true
-        if moved || gpsPlaceName == nil {
-            if moved {
-                gpsPlaceName = nil
-                UserDefaults.standard.removeObject(forKey: Self.placeNameKey)
+        if moved {
+            gpsPlaceName = nil
+            UserDefaults.standard.removeObject(forKey: Self.placeNameKey)
+        }
+
+        Task { @MainActor [weak self] in
+            guard UIApplication.shared.applicationState == .active else {
+                // Woken in the background (significant move): only re-plan the alerts (the views don't
+                // run). No town-name lookup here; it's done the next time the app is opened, since a
+                // missing name is looked up on the next foreground fix.
+                Self.replanAlertsInBackground(at: geo)
+                return
             }
-            Task { @MainActor [weak self] in
-                guard let name = await PlaceLookup.name(for: geo), self?.gpsLocation == geo else { return }
-                self?.gpsPlaceName = name
-                UserDefaults.standard.set(name, forKey: Self.placeNameKey)
-            }
+            guard self?.gpsPlaceName == nil, let name = await PlaceLookup.name(for: geo),
+                  self?.gpsLocation == geo else { return }
+            self?.gpsPlaceName = name
+            UserDefaults.standard.set(name, forKey: Self.placeNameKey)
         }
     }
 
