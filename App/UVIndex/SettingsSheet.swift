@@ -31,17 +31,25 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Planned on your iPhone for the next 14 days and updated every morning in the background with your current position, even when another place is shown in the app (needs Background App Refresh; iOS picks the exact time). Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
+                    Text("Planned on your iPhone for the next 14 days for your current position, even when another place is shown in the app, and updated in the background every morning and whenever you move to another area. Today uses your conditions, other days assume a clear sky. UV 3 is where sun protection is recommended.")
+                }
+
+                if enabled, !store.locationProvider.hasAlwaysAccess {
+                    Section {
+                        Button {
+                            if !store.locationProvider.requestAlwaysAccess() { openSettings() }
+                        } label: {
+                            Label("Allow location “Always”", systemImage: "location.circle")
+                        }
+                    } footer: {
+                        Text("So the alerts follow you when you travel without opening the app. iOS then wakes UV Index in the background after you've moved to another area (detected via cell towers and Wi-Fi, with hardly any battery use). Your position stays on your iPhone. Without it, alerts use the position from when you last opened the app.")
+                    }
                 }
 
                 if permissionDenied {
                     Section {
                         Text("Notifications are turned off for UV Index.")
-                        Button("Open Settings") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
+                        Button("Open Settings") { openSettings() }
                     }
                 }
 
@@ -84,6 +92,9 @@ struct SettingsSheet: View {
                         enabled = false
                     }
                     permissionDenied = await UVAlerts.isDenied()
+                    store.locationProvider.updateAlertMonitoring()
+                    // Right after the notification prompt: the Always prompt explains why (Info.plist).
+                    if enabled { store.locationProvider.requestAlwaysAccess() }
                     await store.rescheduleAlerts()
                     UVAlerts.scheduleDailyRefresh()
                 }
@@ -92,6 +103,12 @@ struct SettingsSheet: View {
             .onChange(of: onRise) { Task { await store.rescheduleAlerts() } }
             .onChange(of: onFall) { Task { await store.rescheduleAlerts() } }
             .task { permissionDenied = await UVAlerts.isDenied() }
+        }
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
         }
     }
 

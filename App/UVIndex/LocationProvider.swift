@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 import UVCore
 import WidgetKit
 
@@ -10,6 +11,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private static let manualKey = "manualPlace"
     private static let placeNameKey = "gpsPlaceName"
+    private static let askedAlwaysKey = "askedAlwaysLocation"
 
     /// Last GPS position (also used as fallback while a new fix is pending).
     private(set) var gpsLocation: GeoLocation?
@@ -32,6 +34,9 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         gpsLocation = SharedLocation.load()
         gpsPlaceName = UserDefaults.standard.string(forKey: Self.placeNameKey)
         manualPlace = Self.storedManualPlace()
+        // Also on a background relaunch by iOS after a significant move: monitoring has to be
+        // started again for the new fix to be delivered to this delegate.
+        updateAlertMonitoring()
     }
 
     var location: GeoLocation? { manualPlace?.location ?? gpsLocation }
@@ -43,6 +48,34 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     var alertPlaceName: String? { gpsLocation != nil ? gpsPlaceName : manualPlace?.name }
     var isManual: Bool { manualPlace != nil }
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
+    var hasAlwaysAccess: Bool { authorization == .authorizedAlways }
+
+    // MARK: "Always" access for the UV alerts
+
+    /// Asks for "Always" location access so the alerts can follow the user without the app being
+    /// opened. iOS shows this prompt only once; after that the user has to change it in Settings.
+    /// Returns false when the prompt can't be shown any more.
+    @discardableResult
+    func requestAlwaysAccess() -> Bool {
+        let d = UserDefaults.standard
+        guard authorization == .notDetermined
+            || (authorization == .authorizedWhenInUse && !d.bool(forKey: Self.askedAlwaysKey)) else { return false }
+        d.set(true, forKey: Self.askedAlwaysKey)
+        manager.requestAlwaysAuthorization()
+        return true
+    }
+
+    /// With UV alerts on and "Always" access, iOS wakes the app in the background whenever the
+    /// device has moved significantly (roughly 500 m or more, based on cell towers and Wi-Fi, so
+    /// it costs almost no battery); the alerts are then re-planned for the new position.
+    func updateAlertMonitoring() {
+        if UVAlerts.Settings.current.enabled, manager.authorizationStatus == .authorizedAlways,
+           CLLocationManager.significantLocationChangeMonitoringAvailable() {
+            manager.startMonitoringSignificantLocationChanges()
+        } else {
+            manager.stopMonitoringSignificantLocationChanges()
+        }
+    }
 
     /// Requests a fresh GPS fix. Also runs while a manual place is shown (silently, without the
     /// spinner or error notes) so the UV alerts keep following the device's real position.
@@ -110,6 +143,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorization = manager.authorizationStatus
+        updateAlertMonitoring()
         if authorization == .authorizedWhenInUse || authorization == .authorizedAlways {
             refresh()
         }
@@ -129,6 +163,10 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         lastFix = fix.timestamp
         SharedLocation.save(geo)
         WidgetCenter.shared.reloadAllTimelines()
+        Task { @MainActor in
+            // Woken in the background (significant move): re-plan the alerts here, the views don't run.
+            if UIApplication.shared.applicationState != .active { Self.replanAlertsInBackground(at: geo) }
+        }
 
         // Look up the town name when it's missing or we moved more than ~2 km.
         let moved = previous.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude)
@@ -143,6 +181,27 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
                 self?.gpsPlaceName = name
                 UserDefaults.standard.set(name, forKey: Self.placeNameKey)
             }
+        }
+    }
+
+    /// Keeps the app running for the few seconds the re-plan (and an optional ozone download) takes.
+    @MainActor
+    private static func replanAlertsInBackground(at location: GeoLocation) {
+        let task = BackgroundTask()
+        task.id = UIApplication.shared.beginBackgroundTask(withName: "uv-alerts-replan") { task.end() }
+        Task { @MainActor in
+            await UVAlerts.backgroundRefresh(location: location)
+            task.end()
+        }
+    }
+
+    @MainActor
+    private final class BackgroundTask {
+        var id = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
         }
     }
 

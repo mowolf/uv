@@ -1,6 +1,6 @@
 # Privacy Policy – UV Index
 
-_Last updated: 27 November 2026_
+_Last updated: 2 December 2026_
 
 UV Index calculates the UV index on your iPhone. It has no accounts, no ads, no analytics and no
 tracking, and the developer does not receive any data about you.
@@ -10,6 +10,9 @@ tracking, and the developer does not receive any data about you.
 - **What:** your position (latitude, longitude, altitude) from the iPhone's location services, or a
   place you choose yourself.
 - **Why:** to calculate the sun's position and the UV index for where you are.
+- **In the background (optional):** if UV alerts are on and you allow location access "Always",
+  iOS wakes the app after you have moved to another area so the alert times are recalculated for
+  your new position. Nothing else happens with your position in the background.
 - **Where it goes:** your exact position stays on your device. It is stored on the device so the app
   and widget open quickly.
 - **Shared, when online:**

@@ -42,6 +42,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_CFBundleDisplayName: UV Index
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "With “Always”, your UV alerts keep following you when you travel, without opening the app: iOS wakes UV Index after you've moved to another area so the alert times are recalculated for where you are. Your position stays on your iPhone."
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position and altitude are used on your iPhone to calculate the sun's angle and UV index. Only an approximate area is shared, to download the ozone forecast and look up the place name."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
 
