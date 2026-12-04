@@ -192,7 +192,17 @@ private extension WidgetFamily {
     }
 }
 
-private func maxLabel(_ s: UVSnapshot) -> String { s.isTomorrow ? "Tomorrow max" : "Max" }
+/// "Max 7 · 13:20" / "Tomorrow max 7 · 13:20"
+private func maxDotTime(_ s: UVSnapshot) -> String {
+    s.isTomorrow ? String(localized: "Tomorrow max \(s.peak.uvWhole) · \(s.peakTime)")
+                 : String(localized: "Max \(s.peak.uvWhole) · \(s.peakTime)")
+}
+
+/// "Max 7 at 13:20" / "Tomorrow max 7 at 13:20"
+private func maxAtTime(_ s: UVSnapshot) -> String {
+    s.isTomorrow ? String(localized: "Tomorrow max \(s.peak.uvWhole) at \(s.peakTime)")
+                 : String(localized: "Max \(s.peak.uvWhole) at \(s.peakTime)")
+}
 
 // Home screen
 
@@ -212,7 +222,7 @@ private struct GaugeBadge: View {
                     .foregroundStyle(Color.brandInk)
                     .contentTransition(.numericText(value: s.current.rounded()))
                     .widgetAccentable()
-                Text(s.risk.title)
+                Text(s.risk.name)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -224,7 +234,7 @@ private struct GaugeBadge: View {
 }
 
 private func protectionLine(_ s: UVSnapshot) -> String {
-    s.protectionRange.map { "Protect \($0)" } ?? "No protection needed"
+    s.protectionRange.map { String(localized: "Protect \($0)") } ?? String(localized: "No protection needed")
 }
 
 private struct SmallView: View {
@@ -235,7 +245,7 @@ private struct SmallView: View {
             GaugeBadge(s: s)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(spacing: 1) {
-                Text("\(maxLabel(s)) \(s.peak.uvWhole) · \(s.peakTime)")
+                Text(maxDotTime(s))
                     .font(.caption2.weight(.semibold))
                 Text(protectionLine(s))
                     .font(.caption2)
@@ -262,7 +272,7 @@ private struct MediumView: View {
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
-                Text("\(maxLabel(s)) \(s.peak.uvWhole) at \(s.peakTime)")
+                Text(maxAtTime(s))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.brandInk)
                 Text(protectionLine(s))
@@ -349,13 +359,15 @@ private struct RectangularView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("UV \(s.current.uvWhole) · \(s.risk.title)")
+            Text("UV \(s.current.uvWhole) · \(s.risk.name)")
                 .font(.headline)
                 .widgetAccentable()
-            Text("\(maxLabel(s)) \(s.peak.uvWhole) at \(s.peakTime)")
+            Text(maxAtTime(s))
                 .font(.caption)
-            Text(s.protectionRange.map { "UV≥3 \($0)" } ?? "UV stays below 3")
-                .font(.caption)
+            Group {
+                if let range = s.protectionRange { Text("UV≥3 \(range)") } else { Text("UV stays below 3") }
+            }
+            .font(.caption)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)

@@ -213,13 +213,13 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         switch (error as? CLError)?.code {
         case .locationUnknown?:
             // Transient: no fix yet. Keep the last known position without alarming the user.
-            statusMessage = gpsLocation == nil ? "No GPS fix yet. Try again outdoors." : nil
+            statusMessage = gpsLocation == nil ? String(localized: "No GPS fix yet. Try again outdoors.") : nil
         case .denied?:
             statusMessage = nil // shown via `isDenied`
         default:
             statusMessage = gpsLocation == nil
-                ? "Couldn't get your position. Try again, or choose a place."
-                : "Couldn't update your position. Showing the last known one."
+                ? String(localized: "Couldn't get your position. Try again, or choose a place.")
+                : String(localized: "Couldn't update your position. Showing the last known one.")
         }
     }
 }

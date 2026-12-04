@@ -1,0 +1,378 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "UV Index": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مؤشر UV"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ইউভি সূচক"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UV-Index"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Índice UV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indice UV"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यूवी इंडेक्स"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indeks UV"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indice UV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UVインデックス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자외선 지수"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UV-index"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indeks UV"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Índice UV"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "УФ-индекс"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดัชนี UV"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UV İndeksi"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یو وی انڈیکس"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ số UV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紫外线指数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紫外線指數"
+          }
+        }
+      }
+    },
+    "With “Always”, your UV alerts keep following you when you travel, without opening the app: iOS wakes UV Index after you've moved to another area so the alert times are recalculated for where you are. Your position stays on your iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مع ”دائمًا“ تتبعك تنبيهات UV أثناء السفر دون فتح التطبيق: يوقظ iOS تطبيق مؤشر UV بعد انتقالك إلى منطقة أخرى لإعادة حساب أوقات التنبيه لمكانك الحالي. يبقى موقعك على iPhone."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“সবসময়” দিলে অ্যাপ না খুলেই ভ্রমণে আপনার UV সতর্কতা আপনার সাথে থাকে: অন্য এলাকায় গেলে iOS ইউভি সূচক চালু করে, যাতে আপনার জায়গা অনুযায়ী সতর্কতার সময় আবার গণনা হয়। আপনার অবস্থান আপনার iPhone-এই থাকে।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit „Immer“ folgen dir deine UV-Hinweise auf Reisen, ohne dass du die App öffnest: iOS weckt UV-Index, wenn du in eine andere Gegend gekommen bist, damit die Hinweiszeiten für deinen Ort neu berechnet werden. Deine Position bleibt auf deinem iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con «Siempre», tus avisos UV te siguen cuando viajas sin abrir la app: iOS activa Índice UV cuando te has desplazado a otra zona para recalcular las horas de aviso según dónde estés. Tu posición se queda en tu iPhone."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avec « Toujours », vos alertes UV vous suivent en voyage sans ouvrir l’app : iOS réveille Indice UV quand vous avez changé de région afin de recalculer les heures d’alerte pour l’endroit où vous êtes. Votre position reste sur votre iPhone."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“हमेशा” के साथ, ऐप खोले बिना यात्रा में आपके UV अलर्ट आपके साथ चलते हैं: किसी दूसरे क्षेत्र में जाने पर iOS यूवी इंडेक्स को जगाता है ताकि आपकी जगह के अनुसार अलर्ट का समय फिर से निकाला जा सके। आपकी स्थिति आपके iPhone पर ही रहती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengan “Selalu”, peringatan UV mengikuti Anda saat bepergian tanpa membuka app: iOS membangunkan Indeks UV setelah Anda pindah ke area lain sehingga waktu peringatan dihitung ulang untuk lokasi Anda. Posisi Anda tetap di iPhone."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con “Sempre”, gli avvisi UV ti seguono in viaggio senza aprire l’app: iOS riattiva Indice UV quando ti sei spostato in un’altra zona, così gli orari degli avvisi vengono ricalcolati per dove ti trovi. La tua posizione resta sul tuo iPhone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「常に」を選ぶと、Appを開かなくても旅行中にUVアラートがあなたについて行きます。別の地域に移動するとiOSがUVインデックスを起動し、今いる場所に合わせてアラート時刻を再計算します。位置はiPhoneから出ません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘항상’을 선택하면 앱을 열지 않아도 여행 중에 자외선 알림이 따라갑니다. 다른 지역으로 이동하면 iOS가 자외선 지수를 깨워 현재 위치에 맞게 알림 시간을 다시 계산합니다. 위치는 iPhone에만 남습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met ‘Altijd’ volgen je UV-meldingen je op reis, zonder de app te openen: iOS wekt UV-index als je naar een ander gebied bent gegaan, zodat de meldingstijden voor je huidige plek opnieuw worden berekend. Je positie blijft op je iPhone."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z opcją „Zawsze” alerty UV podążają za Tobą w podróży bez otwierania aplikacji: iOS wybudza Indeks UV, gdy przemieścisz się w inny rejon, aby przeliczyć godziny alertów dla Twojego miejsca. Twoja pozycja pozostaje na iPhonie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com “Sempre”, seus alertas de UV acompanham você em viagens sem abrir o app: o iOS ativa o Índice UV quando você muda de região, para recalcular os horários dos alertas onde você está. Sua posição fica no seu iPhone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С вариантом «Всегда» УФ-оповещения следуют за вами в поездках без открытия приложения: iOS будит УФ-индекс, когда вы переместились в другой район, и время оповещений пересчитывается для вашего места. Ваша позиция остаётся на iPhone."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อเลือก “ตลอดเวลา” การแจ้งเตือน UV จะติดตามคุณระหว่างเดินทางโดยไม่ต้องเปิดแอป: iOS จะปลุกดัชนี UV เมื่อคุณย้ายไปพื้นที่อื่น เพื่อคำนวณเวลาแจ้งเตือนใหม่ตามที่ที่คุณอยู่ ตำแหน่งของคุณอยู่บน iPhone ของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Her Zaman” ile UV uyarılarınız, uygulamayı açmadan seyahatlerinizde sizi takip eder: Başka bir bölgeye geçtiğinizde iOS UV İndeksi’ni uyandırır ve uyarı saatleri bulunduğunuz yere göre yeniden hesaplanır. Konumunuz iPhone’unuzda kalır."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "”ہمیشہ“ کے ساتھ، ایپ کھولے بغیر سفر میں آپ کے UV الرٹس آپ کے ساتھ رہتے ہیں: کسی دوسرے علاقے میں جانے پر iOS یو وی انڈیکس کو جگاتا ہے تاکہ آپ کی جگہ کے مطابق الرٹ کے اوقات دوبارہ نکالے جائیں۔ آپ کا مقام آپ کے iPhone پر ہی رہتا ہے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Với “Luôn luôn”, cảnh báo UV đi theo bạn khi du lịch mà không cần mở ứng dụng: iOS đánh thức Chỉ số UV khi bạn đã chuyển sang khu vực khác để tính lại giờ cảnh báo theo nơi bạn đang ở. Vị trí của bạn ở lại trên iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择“始终”后，无需打开 App，紫外线提醒也会在你出行时跟随你：当你移动到其他区域时，iOS 会唤醒“紫外线指数”，按你所在的位置重新计算提醒时间。你的位置保留在 iPhone 上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇「永遠」後，不必打開 App，紫外線提醒也會在你旅行時跟著你：當你移動到其他區域時，iOS 會喚醒「紫外線指數」，依你所在的位置重新計算提醒時間。你的位置會留在 iPhone 上。"
+          }
+        }
+      }
+    },
+    "Your position and altitude are used on your iPhone to calculate the sun's angle and UV index. Only an approximate area is shared, to download the ozone forecast and look up the place name.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُستخدم موقعك وارتفاعك على iPhone لحساب زاوية الشمس ومؤشر الأشعة فوق البنفسجية. لا تُشارَك سوى منطقة تقريبية، لتنزيل توقعات الأوزون ومعرفة اسم المكان."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সূর্যের কোণ ও ইউভি সূচক গণনা করতে আপনার অবস্থান ও উচ্চতা আপনার iPhone-এ ব্যবহার হয়। শুধু একটি আনুমানিক এলাকা শেয়ার করা হয়, ওজোন পূর্বাভাস ডাউনলোড ও স্থানের নাম খুঁজতে।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Position und Höhe werden auf deinem iPhone verwendet, um Sonnenstand und UV-Index zu berechnen. Nur ein ungefährer Bereich wird geteilt, um die Ozonvorhersage zu laden und den Ortsnamen nachzuschlagen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu posición y altitud se usan en tu iPhone para calcular la altura del sol y el índice UV. Solo se comparte una zona aproximada, para descargar el pronóstico de ozono y buscar el nombre del lugar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre position et votre altitude sont utilisées sur votre iPhone pour calculer la hauteur du soleil et l’indice UV. Seule une zone approximative est partagée, pour télécharger la prévision d’ozone et trouver le nom du lieu."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सूर्य का कोण और यूवी इंडेक्स निकालने के लिए आपकी स्थिति और ऊँचाई आपके iPhone पर उपयोग होती है। केवल अनुमानित क्षेत्र साझा होता है, ओज़ोन पूर्वानुमान डाउनलोड करने और स्थान का नाम खोजने के लिए।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posisi dan ketinggian Anda digunakan di iPhone untuk menghitung sudut matahari dan indeks UV. Hanya area perkiraan yang dibagikan, untuk mengunduh prakiraan ozon dan mencari nama tempat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tua posizione e altitudine vengono usate sul tuo iPhone per calcolare l’altezza del sole e l’indice UV. Viene condivisa solo un’area approssimativa, per scaricare la previsione dell’ozono e trovare il nome del luogo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置と標高はiPhone上で太陽高度とUVインデックスの計算に使われます。共有されるのはおおよその地域のみで、オゾン予報のダウンロードと地名の検索に使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위치와 고도는 iPhone에서 태양 고도와 자외선 지수를 계산하는 데 사용됩니다. 오존 예보 다운로드와 장소 이름 조회를 위해 대략적인 지역만 공유됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je positie en hoogte worden op je iPhone gebruikt om de zonshoogte en de UV-index te berekenen. Alleen een globaal gebied wordt gedeeld, om de ozonverwachting te downloaden en de plaatsnaam op te zoeken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja pozycja i wysokość są używane na iPhonie do obliczenia wysokości słońca i indeksu UV. Udostępniany jest tylko przybliżony obszar, aby pobrać prognozę ozonu i znaleźć nazwę miejsca."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua posição e altitude são usadas no seu iPhone para calcular a altura do sol e o índice UV. Apenas uma área aproximada é compartilhada, para baixar a previsão de ozônio e encontrar o nome do local."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваша позиция и высота используются на iPhone для расчёта высоты солнца и УФ-индекса. Передаётся только приблизительная область — для загрузки прогноза озона и определения названия места."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตำแหน่งและความสูงของคุณถูกใช้บน iPhone เพื่อคำนวณมุมดวงอาทิตย์และดัชนี UV จะแชร์เฉพาะพื้นที่โดยประมาณเพื่อดาวน์โหลดพยากรณ์โอโซนและค้นหาชื่อสถานที่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konumunuz ve rakımınız, güneş açısını ve UV indeksini hesaplamak için iPhone’unuzda kullanılır. Yalnızca yaklaşık bir bölge paylaşılır; ozon tahminini indirmek ve yer adını bulmak için."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سورج کا زاویہ اور یو وی انڈیکس نکالنے کے لیے آپ کا مقام اور بلندی آپ کے iPhone پر استعمال ہوتے ہیں۔ صرف ایک تخمینی علاقہ شیئر ہوتا ہے، اوزون کی پیش گوئی ڈاؤن لوڈ کرنے اور مقام کا نام تلاش کرنے کے لیے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vị trí và độ cao của bạn được dùng trên iPhone để tính góc mặt trời và chỉ số UV. Chỉ một khu vực gần đúng được chia sẻ, để tải dự báo ozon và tra tên địa điểm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的位置和海拔将在 iPhone 上用于计算太阳高度角和紫外线指数。仅会共享大致区域，用于下载臭氧预报和查询地名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的位置和海拔會在 iPhone 上用來計算太陽仰角和紫外線指數。只會分享大致區域，用於下載臭氧預報和查詢地名。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

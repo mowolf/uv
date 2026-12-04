@@ -71,13 +71,13 @@ struct AboutView: View {
 }
 
 private struct SourceRow: View {
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-        Text(title).foregroundStyle(Color.primary)
-        Text(detail).font(.caption).foregroundStyle(Color.secondary)
+            Text(title).foregroundStyle(Color.primary)
+            Text(detail).font(.caption).foregroundStyle(Color.secondary)
         }
     }
 }

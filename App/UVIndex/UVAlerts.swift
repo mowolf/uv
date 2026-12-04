@@ -107,14 +107,17 @@ enum UVAlerts {
 
         for (i, alert) in plan(settings: settings, location: location, todayWeather: todayWeather, ozone: ozone).enumerated() {
             let content = UNMutableNotificationContent()
-            let name = UVRisk(uvIndex: Double(alert.level)).title
+            let name = UVRisk(uvIndex: Double(alert.level)).name
             if alert.rising {
-                content.title = "UV \(alert.level) reached (\(name))"
-                content.body = (alert.until.map { "Until about \($0.formatted(date: .omitted, time: .shortened)). " } ?? "")
-                    + "Time for sun protection."
+                content.title = String(localized: "UV \(alert.level) reached (\(name))")
+                if let until = alert.until?.formatted(date: .omitted, time: .shortened) {
+                    content.body = String(localized: "Until about \(until). Time for sun protection.")
+                } else {
+                    content.body = String(localized: "Time for sun protection.")
+                }
             } else {
-                content.title = "UV below \(alert.level) again"
-                content.body = "The UV index has dropped below \(alert.level) for today."
+                content.title = String(localized: "UV below \(alert.level) again")
+                content.body = String(localized: "The UV index has dropped below \(alert.level) for today.")
             }
             if let placeName { content.subtitle = placeName }
             content.sound = .default

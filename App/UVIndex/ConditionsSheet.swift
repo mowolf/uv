@@ -11,10 +11,10 @@ enum SkyPreset: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sunny: return "Sunny"
-        case .partlyCloudy: return "Partly cloudy"
-        case .overcast: return "Overcast"
-        case .rain: return "Rain"
+        case .sunny: return String(localized: "Sunny")
+        case .partlyCloudy: return String(localized: "Partly cloudy")
+        case .overcast: return String(localized: "Overcast")
+        case .rain: return String(localized: "Rain")
         }
     }
 
@@ -57,21 +57,21 @@ enum SkyPreset: CaseIterable, Identifiable {
 extension WeatherConditions {
     /// Short description of what the forecast assumes, e.g. "Overcast · on snow".
     var summary: String {
-        if isClearSky { return "Clear sky" }
+        if isClearSky { return String(localized: "Clear sky") }
         var parts: [String] = []
         if let preset = SkyPreset.matching(self) {
-            parts.append(preset == .sunny ? "Sunny" : preset.title)
+            parts.append(preset.title)
         } else {
-            parts.append("\(Int((cloudCover * 100).rounded())) % clouds")
+            parts.append(String(localized: "\(cloudCover.percent) clouds"))
         }
-        if aerosolOpticalDepth >= 0.1 { parts.append("hazy") }
+        if aerosolOpticalDepth >= 0.1 { parts.append(String(localized: "hazy")) }
         switch surface {
         case .grass: break
-        case .water: parts.append("near water")
-        case .sand: parts.append("on sand")
-        case .snow: parts.append("on snow")
+        case .water: parts.append(String(localized: "near water"))
+        case .sand: parts.append(String(localized: "on sand"))
+        case .snow: parts.append(String(localized: "on snow"))
         }
-        if ozoneOverride != nil { parts.append("custom ozone") }
+        if ozoneOverride != nil { parts.append(String(localized: "custom ozone")) }
         return parts.joined(separator: " · ")
     }
 
@@ -148,7 +148,7 @@ struct ConditionsSheet: View {
                 Section {
                     DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
                         SliderRow(title: "Cloud cover", value: $store.weather.cloudCover, range: 0...1, step: 0.05,
-                                  label: "\(Int((store.weather.cloudCover * 100).rounded())) %")
+                                  label: store.weather.cloudCover.percent)
                         Picker("Cloud type", selection: $store.weather.cloudType) {
                             Text("Thin").tag(CloudType.thin)
                             Text("Medium").tag(CloudType.medium)
@@ -171,7 +171,7 @@ struct ConditionsSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                         if let forecast = store.forecast {
-                            LabeledContent("Daily UV dose", value: String(format: "%.1f SED", forecast.dailyDoseSED))
+                            LabeledContent("Daily UV dose", value: "\(forecast.dailyDoseSED.uvFormatted) SED")
                                 .monospacedDigit()
                         }
                     }
@@ -196,32 +196,36 @@ struct ConditionsSheet: View {
 
     private var dayNote: String {
         store.isToday
-            ? "These conditions apply to today and are reset at midnight."
-            : "These conditions apply to \(store.selectedDay.formatted(.dateTime.weekday(.wide).day().month())) only."
+            ? String(localized: "These conditions apply to today and are reset at midnight.")
+            : String(localized: "These conditions apply to \(store.selectedDay.formatted(.dateTime.weekday(.wide).day().month())) only.")
     }
 
     private var hazeLabel: String {
         switch store.weather.aerosolOpticalDepth {
-        case ..<0.1: return "None"
-        case ..<0.4: return "Light"
-        case ..<0.8: return "Hazy"
-        default: return "Heavy"
+        case ..<0.1: return String(localized: "None")
+        case ..<0.4: return String(localized: "Light")
+        case ..<0.8: return String(localized: "Hazy")
+        default: return String(localized: "Heavy")
         }
     }
 
     private var effectText: String {
         guard let f = store.forecast, f.peak.clearSkyUVIndex > 0 else { return "–" }
-        let pct = Int(((f.peak.uvIndex / f.peak.clearSkyUVIndex) - 1) * 100)
-        return pct >= 0 ? "+\(pct) %" : "\(pct) %"
+        let change = f.peak.uvIndex / f.peak.clearSkyUVIndex - 1
+        return change.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false)))
     }
 
     private func ozoneSourceText(_ auto: (value: Double, origin: OzoneOrigin)) -> String {
         switch auto.origin {
         case .forecast:
-            let updated = store.ozoneForecast.map { ", updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
-            return "Ozone from the KNMI/TEMIS satellite forecast: \(Int(auto.value)) DU\(updated)."
+            let value = Int(auto.value)
+            guard let fetched = store.ozoneForecast?.fetchedAt else {
+                return String(localized: "Ozone from the KNMI/TEMIS satellite forecast: \(value) DU.")
+            }
+            let updated = fetched.formatted(.relative(presentation: .named))
+            return String(localized: "Ozone from the KNMI/TEMIS satellite forecast: \(value) DU, updated \(updated).")
         default:
-            return "Ozone from the built-in climatology for this place and month: \(Int(auto.value)) DU. A satellite forecast is downloaded automatically when online."
+            return String(localized: "Ozone from the built-in climatology for this place and month: \(Int(auto.value)) DU. A satellite forecast is downloaded automatically when online.")
         }
     }
 
@@ -279,7 +283,7 @@ private struct PresetPicker: View {
 }
 
 private struct SliderRow: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double

@@ -22,7 +22,7 @@ struct SettingsSheet: View {
                     if enabled {
                         Picker("Alert level", selection: $level) {
                             ForEach(UVAlerts.levels, id: \.self) { l in
-                                Text("UV \(l) · \(UVRisk(uvIndex: Double(l)).title)").tag(l)
+                                Text("UV \(l) · \(UVRisk(uvIndex: Double(l)).name)").tag(l)
                             }
                         }
                         Toggle("When UV reaches \(level)", isOn: $onRise)
@@ -60,7 +60,7 @@ struct SettingsSheet: View {
                                 Image(systemName: alert.rising ? "arrow.up.right" : "arrow.down.right")
                                     .foregroundStyle(alert.rising ? UVRisk(uvIndex: Double(alert.level)).color : .secondary)
                                     .frame(width: 20)
-                                Text(alert.rising ? "Reaches \(alert.level)" : "Below \(alert.level)")
+                                alert.rising ? Text("Reaches \(alert.level)") : Text("Below \(alert.level)")
                                 Spacer()
                                 Text(alert.date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                                     .foregroundStyle(.secondary)

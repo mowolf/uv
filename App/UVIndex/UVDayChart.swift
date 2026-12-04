@@ -188,6 +188,7 @@ private struct CrossingLabel: View {
         .font(.caption2.weight(.semibold))
         .monospacedDigit()
         .foregroundStyle(.secondary)
-        .accessibilityLabel("UV \(crossing.rising ? "reaches" : "drops below") 3 at \(crossing.date.formatted(date: .omitted, time: .shortened))")
+        .accessibilityLabel(crossing.rising ? Text("UV reaches 3 at \(crossing.date.shortTime)")
+                                            : Text("UV drops below 3 at \(crossing.date.shortTime)"))
     }
 }

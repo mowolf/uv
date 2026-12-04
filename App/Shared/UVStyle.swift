@@ -2,6 +2,28 @@ import SwiftUI
 import UVCore
 
 extension UVRisk {
+    /// Localized category name (UVCore's `title` stays English for the command-line tools).
+    var name: String {
+        switch self {
+        case .low: return String(localized: "Low")
+        case .moderate: return String(localized: "Moderate")
+        case .high: return String(localized: "High")
+        case .veryHigh: return String(localized: "Very High")
+        case .extreme: return String(localized: "Extreme")
+        }
+    }
+
+    /// Localized protection advice (UVCore's `advice` stays English).
+    var protectionAdvice: String {
+        switch self {
+        case .low: return String(localized: "No protection needed.")
+        case .moderate: return String(localized: "Seek shade around midday. Shirt, sunscreen and hat.")
+        case .high: return String(localized: "Limit time in the midday sun. Sunscreen SPF 30+, hat, sunglasses.")
+        case .veryHigh: return String(localized: "Avoid the midday sun. Shade, protective clothing, SPF 50+.")
+        case .extreme: return String(localized: "Avoid being outside around midday. Full protection essential.")
+        }
+    }
+
     /// WHO / Global Solar UV Index colour scale.
     var color: Color {
         switch self {
@@ -109,7 +131,9 @@ enum UVGradient {
 
 extension Double {
     /// One decimal, for detail views (chart selection, conditions sheet).
-    var uvFormatted: String { String(format: "%.1f", self) }
+    var uvFormatted: String { formatted(.number.precision(.fractionLength(1))) }
+    /// "50 %" / "50%" as usual for the user's language (0…1 → 0…100 %).
+    var percent: String { formatted(.percent.precision(.fractionLength(0))) }
     /// Whole number, as the UV index is officially reported (WHO); matches `UVRisk`'s rounding.
     var uvWhole: String { String(Int(max(0, self).rounded())) }
 }

@@ -48,7 +48,7 @@ struct LocationSheet: View {
                 }
 
                 let cities = CityCatalog.search(query)
-                Section(query.isEmpty ? "Cities" : "Cities matching “\(query)”") {
+                Section(query.isEmpty ? String(localized: "Cities") : String(localized: "Cities matching “\(query)”")) {
                     if cities.isEmpty {
                         Text("No city in the built-in list.").foregroundStyle(Color.secondary)
                     }
@@ -109,10 +109,10 @@ struct LocationSheet: View {
     }
 
     private var gpsSubtitle: String {
-        if provider.isDenied { return "Location access is off" }
+        if provider.isDenied { return String(localized: "Location access is off") }
         if let name = provider.gpsPlaceName { return name }
-        if provider.gpsLocation != nil { return "Last known position" }
-        return "Uses GPS, works offline"
+        if provider.gpsLocation != nil { return String(localized: "Last known position") }
+        return String(localized: "Uses GPS, works offline")
     }
 
     private func choose(_ place: Place) {
@@ -200,7 +200,7 @@ private struct CoordinateForm: View {
               let lon = number(longitude), (-180...180).contains(lon) else { return nil }
         let alt = number(altitude) ?? 0
         guard (-500...9000).contains(alt) else { return nil }
-        return Place(name: String(format: "%.3f°, %.3f°", lat, lon), detail: "Custom coordinates",
+        return Place(name: String(format: "%.3f°, %.3f°", lat, lon), detail: String(localized: "Custom coordinates"),
                      location: GeoLocation(latitude: lat, longitude: lon, altitude: alt))
     }
 

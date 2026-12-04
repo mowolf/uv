@@ -44,7 +44,16 @@ jobs:
           xcodebuild build \
             -project App/UVIndex.xcodeproj -scheme UVIndex \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO | xcbeautify || exit ${PIPESTATUS[0]}
+      - name: Check translations are bundled
+        run: |
+          for bundle in UVIndex.app UVIndex.app/PlugIns/UVWidget.appex; do
+            dir="build/Build/Products/Debug-iphonesimulator/$bundle"
+            langs=$(ls -d "$dir"/*.lproj | xargs -n1 basename | grep -v -e '^en.lproj' -e '^Base.lproj' | wc -l)
+            echo "$bundle: $langs translations"; ls -d "$dir"/*.lproj | xargs -n1 basename | tr '\n' ' '; echo
+            [ "$langs" -ge 20 ] || { echo "::error::$bundle has only $langs translations"; exit 1; }
+          done
 
   testflight:
     needs: [core-tests, build]

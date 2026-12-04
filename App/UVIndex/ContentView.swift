@@ -173,7 +173,7 @@ private struct Hero: View {
                         .animation(reduceMotion ? nil : .snappy, value: value.rounded())
                     HStack(spacing: 6) {
                         Circle().fill(risk.color).frame(width: 9, height: 9)
-                        Text(risk.title)
+                        Text(risk.name)
                     }
                     .font(.headline)
                 }
@@ -181,7 +181,7 @@ private struct Hero: View {
             }
             .frame(width: min(gaugeSize, 330), height: min(gaugeSize, 330))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(caption), UV index \(value.uvWhole), \(risk.title)")
+            .accessibilityLabel("\(caption), UV index \(value.uvWhole), \(risk.name)")
             .onAppear { moveGauge(to: value, duration: 1.1) }
             .onChange(of: value) { _, new in moveGauge(to: new, duration: 0.6) }
 
@@ -213,7 +213,7 @@ private struct Hero: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.brandInk)
                     .symbolEffect(.bounce, value: protection.icon)
-                Text("\(peakText). \(adviceRisk.advice)")
+                Text("\(peakText). \(adviceRisk.protectionAdvice)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -252,36 +252,43 @@ private struct Hero: View {
 
 private extension Hero {
     var caption: String {
-        current != nil ? "Now" : "Peak · \(forecast.dayStart.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))"
+        guard current == nil else { return String(localized: "Now") }
+        let day = forecast.dayStart.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return String(localized: "Peak · \(day)")
     }
 
     /// "Do I need protection, and when?" – relative to now on today's page.
     var protection: (text: String, icon: String) {
         let windows = forecast.protectionWindows
         guard let first = windows.first, let last = windows.last else {
-            return ("No protection needed", "checkmark.circle.fill")
+            return (String(localized: "No protection needed"), "checkmark.circle.fill")
         }
         guard let now = current?.date else {
-            return ("Protect \(first.start.shortTime)–\(last.end.shortTime)", "umbrella.fill")
+            return (String(localized: "Protect \(first.start.shortTime)–\(last.end.shortTime)"), "umbrella.fill")
         }
         if let w = windows.first(where: { $0.contains(now) }) {
-            return w.end < forecast.dayEnd ? ("Protect now, until \(w.end.shortTime)", "umbrella.fill")
-                                           : ("Protect now", "umbrella.fill")
+            return w.end < forecast.dayEnd ? (String(localized: "Protect now, until \(w.end.shortTime)"), "umbrella.fill")
+                                           : (String(localized: "Protect now"), "umbrella.fill")
         }
         if let next = windows.first(where: { $0.start > now }) {
-            return ("Protect \(next.start.shortTime)–\(next.end.shortTime)", "umbrella.fill")
+            return (String(localized: "Protect \(next.start.shortTime)–\(next.end.shortTime)"), "umbrella.fill")
         }
-        return ("No protection needed for the rest of today", "checkmark.circle.fill")
+        return (String(localized: "No protection needed for the rest of today"), "checkmark.circle.fill")
     }
 
     var peakText: String {
         let isPast = current.map { $0.date > forecast.solarNoon } ?? false
-        return "\(isPast ? "Peaked" : "Peaks") at \(forecast.peak.uvIndex.uvWhole) around \(forecast.solarNoon.shortTime)"
+        let peak = forecast.peak.uvIndex.uvWhole, time = forecast.solarNoon.shortTime
+        return isPast ? String(localized: "Peaked at \(peak) around \(time)")
+                      : String(localized: "Peaks at \(peak) around \(time)")
     }
 
     func tomorrowText(_ f: DailyUVForecast) -> String {
-        let protection = f.protectionRange.map { "protect \($0)" } ?? "no protection needed"
-        return "Tomorrow: peak \(f.peak.uvIndex.uvWhole) at \(f.solarNoon.shortTime), \(protection)"
+        let peak = f.peak.uvIndex.uvWhole, time = f.solarNoon.shortTime
+        if let range = f.protectionRange {
+            return String(localized: "Tomorrow: peak \(peak) at \(time), protect \(range)")
+        }
+        return String(localized: "Tomorrow: peak \(peak) at \(time), no protection needed")
     }
 
     /// Before today's protection window ends, advise for the day's peak (not the low morning value).
@@ -314,7 +321,7 @@ private struct DayCard: View {
                     SelectionReadout(sample: s, showClearSky: !forecast.weather.isClearSky)
                 } else {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(isToday ? "Today" : forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))
+                        Text(isToday ? String(localized: "Today") : forecast.dayStart.formatted(.dateTime.weekday(.wide).day().month()))
                             .font(.headline)
                         Spacer()
                         if !forecast.weather.isClearSky {
@@ -375,17 +382,19 @@ private struct DayCard: View {
 
     private var protectionDuration: String {
         let seconds = forecast.protectionWindows.reduce(0.0) { $0 + $1.duration }
-        return seconds > 0 ? seconds.hoursMinutes : "None"
+        return seconds > 0 ? seconds.hoursMinutes : String(localized: "None")
     }
 
     private var daylight: String {
         if let rise = forecast.sunrise, let set = forecast.sunset, set > rise {
             return set.timeIntervalSince(rise).hoursMinutes
         }
-        return forecast.maxSolarElevation > 0 ? "24 h" : "0 h"
+        return TimeInterval(forecast.maxSolarElevation > 0 ? 24 * 3600 : 0).hoursMinutes
     }
 
-    private var polarText: String { forecast.maxSolarElevation > 0 ? "Polar day" : "Polar night" }
+    private var polarText: String {
+        forecast.maxSolarElevation > 0 ? String(localized: "Polar day") : String(localized: "Polar night")
+    }
 }
 
 /// "UV 6 · High        14:35 · sun 48°" while dragging across the chart.
@@ -398,7 +407,7 @@ private struct SelectionReadout: View {
         HStack(alignment: .firstTextBaseline) {
             HStack(spacing: 6) {
                 Circle().fill(risk.color).frame(width: 10, height: 10)
-                Text("UV \(sample.uvIndex.uvWhole) · \(risk.title)")
+                Text("UV \(sample.uvIndex.uvWhole) · \(risk.name)")
                     .font(.headline)
                     .contentTransition(.numericText(value: sample.uvIndex.rounded()))
             }
@@ -415,14 +424,14 @@ private struct SelectionReadout: View {
 
     private var detail: String {
         var parts = [sample.date.shortTime]
-        if showClearSky { parts.append("clear \(sample.clearSkyUVIndex.uvWhole)") }
-        parts.append("sun \(Int(sample.solarElevation.rounded()))°")
+        if showClearSky { parts.append(String(localized: "clear \(sample.clearSkyUVIndex.uvWhole)")) }
+        parts.append(String(localized: "sun \(Int(sample.solarElevation.rounded()))°"))
         return parts.joined(separator: " · ")
     }
 }
 
 private struct Fact: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
 
     var body: some View {
@@ -502,9 +511,9 @@ private struct DayBar: View {
 
     private var label: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInTomorrow(day) { return "Tomorrow" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
+        if calendar.isDateInToday(day) { return String(localized: "Today") }
+        if calendar.isDateInTomorrow(day) { return String(localized: "Tomorrow") }
+        if calendar.isDateInYesterday(day) { return String(localized: "Yesterday") }
         return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 
@@ -561,9 +570,11 @@ private struct Footer: View {
     }
 
     private var subtitle: String {
-        if provider.isManual { return "Chosen place" }
-        if let fix = provider.lastFix { return "Current location, updated \(fix.formatted(.relative(presentation: .named)))" }
-        return "Last known position"
+        if provider.isManual { return String(localized: "Chosen place") }
+        if let fix = provider.lastFix {
+            return String(localized: "Current location, updated \(fix.formatted(.relative(presentation: .named)))")
+        }
+        return String(localized: "Last known position")
     }
 }
 
@@ -597,10 +608,10 @@ private struct NoLocationView: View {
 
     private var description: String {
         if provider.isDenied {
-            return "The sun's position depends on where you are. Allow location access, or choose a place yourself. GPS works offline."
+            return String(localized: "The sun's position depends on where you are. Allow location access, or choose a place yourself. GPS works offline.")
         }
         if let message = provider.statusMessage { return message }
-        return "Waiting for a GPS fix… This works offline and may take a moment outdoors. You can also choose a place."
+        return String(localized: "Waiting for a GPS fix… This works offline and may take a moment outdoors. You can also choose a place.")
     }
 }
 
