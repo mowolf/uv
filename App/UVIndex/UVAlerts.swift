@@ -77,9 +77,26 @@ enum UVAlerts {
         return result
     }
 
-    /// Replaces all pending UV alerts with a fresh plan.
+    /// Last queued re-plan; runs are chained so they never interleave.
+    @MainActor private static var lastRun: Task<Void, Never>?
+
+    /// Replaces all pending UV alerts with a fresh plan. Calls are serialized: two overlapping runs
+    /// (e.g. quick taps through the settings) could otherwise each clear the old alerts and then both
+    /// add theirs, leaving stale alerts of the longer plan behind.
+    @MainActor
     static func reschedule(location: GeoLocation?, placeName: String?, todayWeather: WeatherConditions,
                            ozone: OzoneForecast?) async {
+        let previous = lastRun
+        let run = Task { @MainActor in
+            await previous?.value
+            await replace(location: location, placeName: placeName, todayWeather: todayWeather, ozone: ozone)
+        }
+        lastRun = run
+        await run.value
+    }
+
+    private static func replace(location: GeoLocation?, placeName: String?, todayWeather: WeatherConditions,
+                                ozone: OzoneForecast?) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(idPrefix) }
         center.removePendingNotificationRequests(withIdentifiers: pending)
@@ -103,8 +120,10 @@ enum UVAlerts {
             content.sound = .default
             content.threadIdentifier = "uv-alerts"
 
-            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: alert.date)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            // An interval, not a calendar date: stays at the right instant when the time zone changes
+            // (travel) and isn't lost when the alert falls within the current minute.
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, alert.date.timeIntervalSinceNow),
+                                                            repeats: false)
             try? await center.add(UNNotificationRequest(identifier: "\(idPrefix)\(i)", content: content, trigger: trigger))
         }
     }
@@ -141,8 +160,11 @@ extension UVAlerts {
         if location == nil { location = await MainActor.run(body: { LocationProvider.bestStoredLocation() }) }
         guard let location else { return }
         let ozone = await OzoneUpdater.refreshIfNeeded(for: location, timeout: 10)
-        // Entered conditions describe the manual place, not where the device is.
-        let weather = LocationProvider.hasManualPlace ? WeatherConditions.clearSky : ForecastStore.savedTodayConditions()
+        // Entered conditions describe the place on screen: they only apply when that is also where the
+        // alerts are planned for (same rule as `ForecastStore.alertWeather`).
+        let manual = LocationProvider.storedManualLocation
+        let weather = manual != nil && manual != location ? WeatherConditions.clearSky
+                                                          : ForecastStore.savedTodayConditions()
         await reschedule(location: location, placeName: LocationProvider.storedPlaceName(),
                          todayWeather: weather, ozone: ozone)
     }

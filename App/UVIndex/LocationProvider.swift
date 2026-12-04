@@ -127,7 +127,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         return geo
     }
 
-    static var hasManualPlace: Bool { storedManualPlace() != nil }
+    static var storedManualLocation: GeoLocation? { storedManualPlace()?.location }
 
     /// Name for `bestStoredLocation()`.
     static func storedPlaceName() -> String? {
